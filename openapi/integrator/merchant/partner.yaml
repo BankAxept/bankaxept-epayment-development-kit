@@ -21,6 +21,13 @@ tags:
       **PILOT/DEVELOPMENT**
 
       Recurring payment operations are currently in pilot phase. These endpoints may change and should be used for testing purposes only.
+  - name: Merchant Tokens
+    description: |
+      Operations related to merchant tokens used for merchant‑initiated payments
+
+      **PILOT/DEVELOPMENT**
+
+      Merchant token operations are currently in pilot phase. These endpoints may change and should be used for testing purposes only.
 
 paths:
 
@@ -204,15 +211,148 @@ paths:
         '503':
           $ref: '../components.yaml#/components/responses/503Error'
 
-  /v1/recurring/agreements/{merchantReference}:
-    description: Agreement termination notification
+  /v1/merchant-tokens:
+    description: Response to a merchant token enrolment started by an approved customer‑initiated payment
     parameters:
-      - $ref: '../components.yaml#/components/parameters/merchantReference'
       - $ref: '../components.yaml#/components/parameters/correlationId'
-    delete:
+    post:
       tags:
-        - Recurring Agreement
-      operationId: agreementTermination
+        - Merchant Tokens
+      operationId: merchantTokenResponse
+      requestBody:
+        required: true
+        content:
+          application/json;charset=UTF-8:
+            schema:
+              $ref: '#/components/schemas/MerchantTokenResponse'
+      responses:
+        '200':
+          $ref: '../components.yaml#/components/responses/200Ok'
+        '201':
+          $ref: '../components.yaml#/components/responses/201Ok'
+        '400':
+          $ref: '../components.yaml#/components/responses/400Error'
+        '409':
+          $ref: '../components.yaml#/components/responses/409Error'
+        '422':
+          $ref: '../components.yaml#/components/responses/422Error'
+        '500':
+          $ref: '../components.yaml#/components/responses/500Error'
+        '503':
+          $ref: '../components.yaml#/components/responses/503Error'
+
+  /v1/merchant-tokens/terminations:
+    description: >-
+      Merchant token termination notification. Sent when the wallet or the issuer terminated the merchant token. It is not
+      sent when the merchant terminated it. Termination is final. Captures, cancellations, refunds and settlement of
+      existing payments work as for any other payment.
+    parameters:
+      - $ref: '../components.yaml#/components/parameters/correlationId'
+    post:
+      tags:
+        - Merchant Tokens
+      operationId: merchantTokenTermination
+      requestBody:
+        required: true
+        content:
+          application/json;charset=UTF-8:
+            schema:
+              $ref: '#/components/schemas/MerchantTokenTermination'
+      responses:
+        '200':
+          $ref: '../components.yaml#/components/responses/200Ok'
+        '201':
+          $ref: '../components.yaml#/components/responses/201Ok'
+        '400':
+          $ref: '../components.yaml#/components/responses/400Error'
+        '409':
+          $ref: '../components.yaml#/components/responses/409Error'
+        '422':
+          $ref: '../components.yaml#/components/responses/422Error'
+        '500':
+          $ref: '../components.yaml#/components/responses/500Error'
+        '503':
+          $ref: '../components.yaml#/components/responses/503Error'
+
+  /v1/merchant-tokens/suspensions:
+    description: >-
+      Merchant token suspension notification. Merchant‑initiated payments are rejected until the merchant token is
+      resumed. reason says whether the merchant token itself or the cardholder's card was suspended.
+    parameters:
+      - $ref: '../components.yaml#/components/parameters/correlationId'
+    post:
+      tags:
+        - Merchant Tokens
+      operationId: merchantTokenSuspension
+      requestBody:
+        required: true
+        content:
+          application/json;charset=UTF-8:
+            schema:
+              $ref: '#/components/schemas/MerchantTokenUpdate'
+      responses:
+        '200':
+          $ref: '../components.yaml#/components/responses/200Ok'
+        '201':
+          $ref: '../components.yaml#/components/responses/201Ok'
+        '400':
+          $ref: '../components.yaml#/components/responses/400Error'
+        '409':
+          $ref: '../components.yaml#/components/responses/409Error'
+        '422':
+          $ref: '../components.yaml#/components/responses/422Error'
+        '500':
+          $ref: '../components.yaml#/components/responses/500Error'
+        '503':
+          $ref: '../components.yaml#/components/responses/503Error'
+
+  /v1/merchant-tokens/resumptions:
+    description: Merchant token resumption notification. The merchant token may be used again.
+    parameters:
+      - $ref: '../components.yaml#/components/parameters/correlationId'
+    post:
+      tags:
+        - Merchant Tokens
+      operationId: merchantTokenResumption
+      requestBody:
+        required: true
+        content:
+          application/json;charset=UTF-8:
+            schema:
+              $ref: '#/components/schemas/MerchantTokenUpdate'
+      responses:
+        '200':
+          $ref: '../components.yaml#/components/responses/200Ok'
+        '201':
+          $ref: '../components.yaml#/components/responses/201Ok'
+        '400':
+          $ref: '../components.yaml#/components/responses/400Error'
+        '409':
+          $ref: '../components.yaml#/components/responses/409Error'
+        '422':
+          $ref: '../components.yaml#/components/responses/422Error'
+        '500':
+          $ref: '../components.yaml#/components/responses/500Error'
+        '503':
+          $ref: '../components.yaml#/components/responses/503Error'
+
+  /v1/merchant-tokens/updates:
+    description: >-
+      Merchant token update notification. The merchant token changed but stays usable, for example because the
+      cardholder's card was replaced or the mandate was changed. No action is needed unless the merchant tracks these
+      details.
+    parameters:
+      - $ref: '../components.yaml#/components/parameters/correlationId'
+    post:
+      tags:
+        - Merchant Tokens
+      operationId: merchantTokenUpdate
+      requestBody:
+        required: true
+        content:
+          application/json;charset=UTF-8:
+            schema:
+              $ref: '#/components/schemas/MerchantTokenChange'
       responses:
         '200':
           $ref: '../components.yaml#/components/responses/200Ok'
@@ -375,6 +515,52 @@ components:
           $ref: '#/components/schemas/authorisationCode'
         batchNumber:
           $ref: '../components.yaml#/components/schemas/batchNumber'
+        errorCode:
+          $ref: '#/components/schemas/MerchantInitiatedPaymentErrorCode'
+        retryAfter:
+          type: string
+          format: date-time
+          description: >-
+            Only with errorCode. The earliest time a new attempt can succeed, for example the start of the next
+            mandate period. Absent when a new attempt can't succeed.
+
+    MerchantInitiatedPaymentErrorCode:
+      type: string
+      description: |
+        Only for merchant‑initiated payments with status Rejected. Says why EPP rejected the payment before it reached
+        the issuer. Declines by the issuer use status AuthorisationDeclined and responseCode instead.
+        * MERCHANT_TOKEN_PENDING - The merchant token is not active yet. Retry later, or check its status.
+        * MERCHANT_TOKEN_SUSPENDED - The merchant token or the card is suspended. Wait for the resumption notification.
+        * MERCHANT_TOKEN_TERMINATED - The merchant token is terminated. Do not retry; a new customer‑initiated payment
+          is needed.
+        * MERCHANT_TOKEN_UNKNOWN - Unknown merchant token, or a merchant token of another merchant. Do not retry.
+        * MANDATE_NOT_STARTED - The mandate is not valid yet. Retry from retryAfter.
+        * MANDATE_EXPIRED - The mandate's end date has passed. Do not retry.
+        * MANDATE_AMOUNT_NOT_ALLOWED - The amount or currency breaks the mandate's amount rule. Do not retry with the
+          same amount.
+        * MANDATE_PERIOD_LIMIT_REACHED - The mandate's payments for this period are used up. Retry from retryAfter.
+        * MANDATE_PAYMENT_LIMIT_REACHED - The mandate's total number of payments is used up. Do not retry.
+        * RETRY_LIMIT_REACHED - Too many declined attempts with this merchant token. Retry from retryAfter.
+        * MANDATE_RELATED_PAYMENT_INVALID - relatedPaymentId is missing, or is not a payment with this merchant token.
+          Do not retry without correcting it.
+        * MANDATE_CHARGE_NOT_ALLOWED - A NO_SHOW or DELAYED_CHARGE that the mandate does not declare, or that exceeds
+          its limit or time window. Do not retry.
+        * CHECKOUT_MISMATCH - The mandate is for one checkout, and checkoutReference is missing or differs. Do not
+          retry without correcting it.
+      enum:
+        - MERCHANT_TOKEN_PENDING
+        - MERCHANT_TOKEN_SUSPENDED
+        - MERCHANT_TOKEN_TERMINATED
+        - MERCHANT_TOKEN_UNKNOWN
+        - MANDATE_NOT_STARTED
+        - MANDATE_EXPIRED
+        - MANDATE_AMOUNT_NOT_ALLOWED
+        - MANDATE_PERIOD_LIMIT_REACHED
+        - MANDATE_PAYMENT_LIMIT_REACHED
+        - RETRY_LIMIT_REACHED
+        - MANDATE_RELATED_PAYMENT_INVALID
+        - CHECKOUT_MISMATCH
+        - MANDATE_CHARGE_NOT_ALLOWED
 
     PaymentStatus:
       type: string
@@ -387,6 +573,8 @@ components:
         * AuthenticationFailed - Authentication validation failed.
         * AuthorisationFailed - Payment authorisation failed.
         * AuthorisationDeclined - Payment authorisation was declined.
+        * SetupApproved - A zero-amount setup on /v1/recurring/agreements was approved. There is nothing to capture,
+          cancel or refund.
       enum:
         - AuthorisationApproved
         - Rejected
@@ -394,6 +582,7 @@ components:
         - AuthenticationFailed
         - AuthorisationFailed
         - AuthorisationDeclined
+        - SetupApproved
 
     CancellationResponse:
       type: object
@@ -525,15 +714,14 @@ components:
       type: object
       required:
         - messageId
-        - agreementId
         - paymentId
         - merchantReference
         - status
       properties:
         messageId:
           $ref: '../components.yaml#/components/schemas/messageId'
-        agreementId:
-          $ref: '../components.yaml#/components/schemas/agreementId'
+        merchantTokenId:
+          $ref: '../components.yaml#/components/schemas/merchantTokenId'
         paymentId:
           $ref: '../components.yaml#/components/schemas/paymentId'
         merchantReference:
@@ -548,6 +736,112 @@ components:
           $ref: '#/components/schemas/authorisationCode'
         batchNumber:
           $ref: '../components.yaml#/components/schemas/batchNumber'
+
+    MerchantTokenResponse:
+      type: object
+      required:
+        - messageId
+        - merchantTokenId
+        - paymentId
+        - merchantId
+        - merchantReference
+        - status
+      properties:
+        messageId:
+          $ref: '../components.yaml#/components/schemas/messageId'
+        merchantTokenId:
+          $ref: '../components.yaml#/components/schemas/merchantTokenId'
+        paymentId:
+          $ref: '../components.yaml#/components/schemas/paymentId'
+        merchantId:
+          $ref: '../components.yaml#/components/schemas/merchantId'
+        merchantReference:
+          $ref: '../components.yaml#/components/schemas/merchantReference'
+        status:
+          $ref: '#/components/schemas/MerchantTokenStatus'
+        reason:
+          $ref: '../components.yaml#/components/schemas/merchantTokenEnrolmentReason'
+
+    MerchantTokenStatus:
+      type: string
+      example: Active
+      description: |
+        Code specifying the result of the merchant token enrolment:
+        * Active - Merchant token was enrolled. Use merchantTokenId for merchant‑initiated payments.
+        * Rejected - Merchant token enrolment was rejected. Final; reason says why. A new customer‑initiated payment is
+          needed.
+        * Failed - Merchant token enrolment failed or timed out. Transient; reason says why. Retry with
+          POST /v1/merchant-tokens/{merchantTokenId}/enrolment.
+      enum:
+        - Active
+        - Rejected
+        - Failed
+
+    MerchantTokenUpdate:
+      type: object
+      required:
+        - messageId
+        - merchantTokenId
+        - merchantId
+        - time
+        - reason
+      properties:
+        messageId:
+          $ref: '../components.yaml#/components/schemas/messageId'
+        merchantTokenId:
+          $ref: '../components.yaml#/components/schemas/merchantTokenId'
+        merchantId:
+          $ref: '../components.yaml#/components/schemas/merchantId'
+        time:
+          type: string
+          format: date-time
+          description: The time of the change.
+        reason:
+          $ref: '../components.yaml#/components/schemas/merchantTokenSuspensionReason'
+
+    MerchantTokenChange:
+      type: object
+      required:
+        - messageId
+        - merchantTokenId
+        - merchantId
+        - time
+        - reason
+      properties:
+        messageId:
+          $ref: '../components.yaml#/components/schemas/messageId'
+        merchantTokenId:
+          $ref: '../components.yaml#/components/schemas/merchantTokenId'
+        merchantId:
+          $ref: '../components.yaml#/components/schemas/merchantId'
+        time:
+          type: string
+          format: date-time
+          description: The time of the change.
+        reason:
+          $ref: '../components.yaml#/components/schemas/merchantTokenUpdateReason'
+
+    MerchantTokenTermination:
+      type: object
+      required:
+        - messageId
+        - merchantTokenId
+        - merchantId
+        - initiator
+        - time
+      properties:
+        messageId:
+          $ref: '../components.yaml#/components/schemas/messageId'
+        merchantTokenId:
+          $ref: '../components.yaml#/components/schemas/merchantTokenId'
+        merchantId:
+          $ref: '../components.yaml#/components/schemas/merchantId'
+        initiator:
+          $ref: '../components.yaml#/components/schemas/merchantTokenTerminationInitiator'
+        time:
+          type: string
+          format: date-time
+          description: The time of the termination.
 
     CancellationStatus:
       type: string

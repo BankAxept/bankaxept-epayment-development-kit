@@ -86,6 +86,183 @@ paths:
           $ref: '../components.yaml#/components/responses/500Error'
         '503':
           $ref: '../components.yaml#/components/responses/503Error'
+  /v1/merchant-tokens:
+    description: Merchant token notification. A merchant token was created from one of the token requestor's payment tokens.
+    post:
+      operationId: addMerchantToken
+      parameters:
+        - $ref: '../components.yaml#/components/parameters/correlationId'
+      requestBody:
+        required: true
+        content:
+          application/json;charset=UTF-8:
+            schema:
+              $ref: '#/components/schemas/MerchantTokenNotification'
+      responses:
+        '200':
+          description: Request already received successfully. Returns the reference given when the request was first received.
+          content:
+            application/json;charset=UTF-8:
+              schema:
+                $ref: '#/components/schemas/MerchantTokenReference'
+        '201':
+          description: Merchant token registered.
+          content:
+            application/json;charset=UTF-8:
+              schema:
+                $ref: '#/components/schemas/MerchantTokenReference'
+        '400':
+          $ref: '../components.yaml#/components/responses/400Error'
+        '409':
+          $ref: '../components.yaml#/components/responses/409Error'
+        '422':
+          $ref: '../components.yaml#/components/responses/422Error'
+        '500':
+          $ref: '../components.yaml#/components/responses/500Error'
+        '503':
+          $ref: '../components.yaml#/components/responses/503Error'
+  /v1/merchant-tokens/terminations:
+    description: >-
+      Merchant token termination notification. Sent when the merchant or the issuer terminated the merchant token. It is
+      not sent when the token requestor terminated it. Termination is final.
+    post:
+      operationId: terminateMerchantToken
+      parameters:
+        - $ref: '../components.yaml#/components/parameters/correlationId'
+      requestBody:
+        required: true
+        content:
+          application/json;charset=UTF-8:
+            schema:
+              $ref: '#/components/schemas/MerchantTokenTerminationData'
+      responses:
+        '200':
+          $ref: '../components.yaml#/components/responses/200Ok'
+        '201':
+          $ref: '../components.yaml#/components/responses/201Ok'
+        '400':
+          $ref: '../components.yaml#/components/responses/400Error'
+        '409':
+          $ref: '../components.yaml#/components/responses/409Error'
+        '422':
+          $ref: '../components.yaml#/components/responses/422Error'
+        '500':
+          $ref: '../components.yaml#/components/responses/500Error'
+        '503':
+          $ref: '../components.yaml#/components/responses/503Error'
+  /v1/merchant-tokens/suspensions:
+    description: Merchant token suspension notification
+    post:
+      operationId: suspendMerchantToken
+      parameters:
+        - $ref: '../components.yaml#/components/parameters/correlationId'
+      requestBody:
+        required: true
+        content:
+          application/json;charset=UTF-8:
+            schema:
+              $ref: '#/components/schemas/MerchantTokenUpdateData'
+      responses:
+        '200':
+          $ref: '../components.yaml#/components/responses/200Ok'
+        '201':
+          $ref: '../components.yaml#/components/responses/201Ok'
+        '400':
+          $ref: '../components.yaml#/components/responses/400Error'
+        '409':
+          $ref: '../components.yaml#/components/responses/409Error'
+        '422':
+          $ref: '../components.yaml#/components/responses/422Error'
+        '500':
+          $ref: '../components.yaml#/components/responses/500Error'
+        '503':
+          $ref: '../components.yaml#/components/responses/503Error'
+  /v1/merchant-tokens/payments:
+    description: >-
+      Merchant‑initiated payment notification (opt-in). Sent for each authorisation, decline, rejection, capture,
+      cancellation and refund of a merchant‑initiated payment with one of the token requestor's merchant tokens, if
+      the token requestor opted in during onboarding. For information only; nothing is expected in return.
+    post:
+      operationId: merchantTokenPayment
+      parameters:
+        - $ref: '../components.yaml#/components/parameters/correlationId'
+      requestBody:
+        required: true
+        content:
+          application/json;charset=UTF-8:
+            schema:
+              $ref: '#/components/schemas/MerchantTokenPaymentData'
+      responses:
+        '200':
+          $ref: '../components.yaml#/components/responses/200Ok'
+        '201':
+          $ref: '../components.yaml#/components/responses/201Ok'
+        '400':
+          $ref: '../components.yaml#/components/responses/400Error'
+        '409':
+          $ref: '../components.yaml#/components/responses/409Error'
+        '422':
+          $ref: '../components.yaml#/components/responses/422Error'
+        '500':
+          $ref: '../components.yaml#/components/responses/500Error'
+        '503':
+          $ref: '../components.yaml#/components/responses/503Error'
+  /v1/merchant-tokens/updates:
+    description: >-
+      Merchant token update notification. The merchant token changed but stays usable: the card was replaced, the
+      expiry date was extended, or the cardholder signed a new mandate (MANDATE_CHANGED).
+    post:
+      operationId: updateMerchantToken
+      parameters:
+        - $ref: '../components.yaml#/components/parameters/correlationId'
+      requestBody:
+        required: true
+        content:
+          application/json;charset=UTF-8:
+            schema:
+              $ref: '#/components/schemas/MerchantTokenChangeData'
+      responses:
+        '200':
+          $ref: '../components.yaml#/components/responses/200Ok'
+        '201':
+          $ref: '../components.yaml#/components/responses/201Ok'
+        '400':
+          $ref: '../components.yaml#/components/responses/400Error'
+        '409':
+          $ref: '../components.yaml#/components/responses/409Error'
+        '422':
+          $ref: '../components.yaml#/components/responses/422Error'
+        '500':
+          $ref: '../components.yaml#/components/responses/500Error'
+        '503':
+          $ref: '../components.yaml#/components/responses/503Error'
+  /v1/merchant-tokens/resumptions:
+    description: Merchant token resumption notification
+    post:
+      operationId: resumeMerchantToken
+      parameters:
+        - $ref: '../components.yaml#/components/parameters/correlationId'
+      requestBody:
+        required: true
+        content:
+          application/json;charset=UTF-8:
+            schema:
+              $ref: '#/components/schemas/MerchantTokenUpdateData'
+      responses:
+        '200':
+          $ref: '../components.yaml#/components/responses/200Ok'
+        '201':
+          $ref: '../components.yaml#/components/responses/201Ok'
+        '400':
+          $ref: '../components.yaml#/components/responses/400Error'
+        '409':
+          $ref: '../components.yaml#/components/responses/409Error'
+        '422':
+          $ref: '../components.yaml#/components/responses/422Error'
+        '500':
+          $ref: '../components.yaml#/components/responses/500Error'
+        '503':
+          $ref: '../components.yaml#/components/responses/503Error'
   /v1/payment-tokens/{tokenRequestorReference}:
     description: Payment token deletion notification
     delete:
@@ -248,3 +425,140 @@ components:
           $ref: '../components.yaml#/components/schemas/tokenRequestorReference'
         tokenExpiryDate:
           $ref: '../components.yaml#/components/schemas/expiryDate'
+
+    MerchantTokenNotification:
+      type: object
+      description: >-
+        tokenId and tokenRequestorReference identify the token requestor's payment token the merchant token was
+        created from.
+      required:
+        - messageId
+        - tokenId
+        - tokenRequestorReference
+        - merchantTokenId
+        - merchantDisplayName
+        - merchantReference
+        - mandate
+        - time
+      properties:
+        messageId:
+          $ref: '../components.yaml#/components/schemas/messageId'
+        tokenId:
+          $ref: '../components.yaml#/components/schemas/tokenId'
+        tokenRequestorReference:
+          $ref: '../components.yaml#/components/schemas/tokenRequestorReference'
+        merchantTokenId:
+          $ref: '../components.yaml#/components/schemas/merchantTokenId'
+        merchantDisplayName:
+          $ref: '../components.yaml#/components/schemas/merchantDisplayName'
+        merchantReference:
+          $ref: '../components.yaml#/components/schemas/merchantReference'
+        mandate:
+          $ref: '../components.yaml#/components/schemas/Mandate'
+        firstPaymentAmount:
+          description: The amount of the customer‑initiated payment. Absent for a zero-amount setup.
+          allOf:
+            - $ref: '../components.yaml#/components/schemas/Amount'
+        time:
+          type: string
+          format: date-time
+          description: When the merchant token was created.
+
+    MerchantTokenReference:
+      type: object
+      description: >-
+        tokenRequestorReference is a new reference set by the token requestor for the merchant token. BankAxept uses
+        it in all subsequent life cycle management notifications about the merchant token.
+      required:
+        - tokenRequestorReference
+      properties:
+        tokenRequestorReference:
+          $ref: '../components.yaml#/components/schemas/tokenRequestorReference'
+
+    MerchantTokenUpdateData:
+      type: object
+      description: >-
+        tokenRequestorReference is the token requestor's reference for the merchant token, returned in
+        MerchantTokenReference.
+      required:
+        - messageId
+        - merchantTokenId
+        - tokenRequestorReference
+        - reason
+      properties:
+        messageId:
+          $ref: '../components.yaml#/components/schemas/messageId'
+        merchantTokenId:
+          $ref: '../components.yaml#/components/schemas/merchantTokenId'
+        tokenRequestorReference:
+          $ref: '../components.yaml#/components/schemas/tokenRequestorReference'
+        reason:
+          $ref: '../components.yaml#/components/schemas/merchantTokenSuspensionReason'
+
+    MerchantTokenTerminationData:
+      type: object
+      description: >-
+        tokenRequestorReference is the token requestor's reference for the merchant token, returned in
+        MerchantTokenReference.
+      required:
+        - messageId
+        - merchantTokenId
+        - tokenRequestorReference
+        - initiator
+        - time
+      properties:
+        messageId:
+          $ref: '../components.yaml#/components/schemas/messageId'
+        merchantTokenId:
+          $ref: '../components.yaml#/components/schemas/merchantTokenId'
+        tokenRequestorReference:
+          $ref: '../components.yaml#/components/schemas/tokenRequestorReference'
+        initiator:
+          $ref: '../components.yaml#/components/schemas/merchantTokenTerminationInitiator'
+        time:
+          type: string
+          format: date-time
+          description: The time of the termination.
+
+    MerchantTokenChangeData:
+      type: object
+      description: >-
+        mandate is set when reason is MANDATE_CHANGED and holds the new mandate. tokenId is set when reason is
+        CARD_REPLACED and is the payment token the merchant token now uses. With CARD_REPLACEMENT_FAILED, the merchant
+        token still uses the previous payment token.
+      required:
+        - messageId
+        - merchantTokenId
+        - tokenRequestorReference
+        - time
+        - reason
+      properties:
+        messageId:
+          $ref: '../components.yaml#/components/schemas/messageId'
+        merchantTokenId:
+          $ref: '../components.yaml#/components/schemas/merchantTokenId'
+        tokenRequestorReference:
+          $ref: '../components.yaml#/components/schemas/tokenRequestorReference'
+        time:
+          type: string
+          format: date-time
+          description: The time of the change.
+        reason:
+          $ref: '../components.yaml#/components/schemas/merchantTokenUpdateReason'
+        tokenId:
+          $ref: '../components.yaml#/components/schemas/tokenId'
+        mandate:
+          $ref: '../components.yaml#/components/schemas/Mandate'
+
+    MerchantTokenPaymentData:
+      description: >-
+        tokenRequestorReference is the token requestor's reference for the merchant token, returned in
+        MerchantTokenReference.
+      allOf:
+        - $ref: '../components.yaml#/components/schemas/MerchantTokenPayment'
+        - type: object
+          required:
+            - tokenRequestorReference
+          properties:
+            tokenRequestorReference:
+              $ref: '../components.yaml#/components/schemas/tokenRequestorReference'

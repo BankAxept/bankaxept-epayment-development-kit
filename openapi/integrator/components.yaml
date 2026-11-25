@@ -49,6 +49,13 @@ components:
 
     PaymentCardholderAuthenticationData:
       type: object
+      description: |
+        merchantReference, merchantDisplayName, merchantAggregatorId, merchantId, amount, mandate, merchantTokenId and
+        checkoutReference are optional. A wallet sets them when another party, for example a payment service provider,
+        submits the payment (passthrough). They are the exact values the cardholder signed in the permission statement.
+        When they are set, EPP builds the permission statement digest from them, and the payment request must have the
+        same values; a mismatch rejects the request as invalid. When they are not set, EPP builds the digest from the
+        payment request, as before.
       required:
         - iss
         - iat
@@ -63,6 +70,22 @@ components:
           $ref: '#/components/schemas/PaymentToken'
         verifiedCardholderAuthenticationSignedData:
           $ref: '#/components/schemas/verifiedCardholderAuthenticationSignedData'
+        merchantReference:
+          $ref: '#/components/schemas/merchantReference'
+        merchantDisplayName:
+          $ref: '#/components/schemas/merchantDisplayName'
+        merchantAggregatorId:
+          $ref: '#/components/schemas/merchantAggregatorId'
+        merchantId:
+          $ref: '#/components/schemas/merchantId'
+        amount:
+          $ref: '#/components/schemas/Amount'
+        mandate:
+          $ref: '#/components/schemas/Mandate'
+        merchantTokenId:
+          $ref: '#/components/schemas/merchantTokenId'
+        checkoutReference:
+          $ref: '#/components/schemas/checkoutReference'
 
     PermissionGrant:
       type: object
@@ -72,6 +95,8 @@ components:
           description: Type of the permission statement.
           enum:
             - payment.v1
+            - payment.v2
+            - mandate.v1
             - approveAccount.v1
         iat:
           $ref: '#/components/schemas/iat'
@@ -191,6 +216,512 @@ components:
               items:
                 $ref: "#/components/schemas/PaymentBasePermissionV1"
 
+    PaymentPermissionV2:
+      description: |
+        The permission statement for a one-off payment, replacing payment.v1. In addition to payment.v1 it binds the
+        signature to the merchant aggregator and merchant that receive the payment, and optionally to the merchant's
+        checkout. EPP checks merchantAggregatorId and merchantId against the payment request, so a signed payment
+        can't be submitted for another merchant with the same display name. Properties must appear in the order
+        listed; checkoutReference is last and omitted when not set. payment.v1 is accepted until a date agreed with
+        the wallets.
+        This must satisfy PSD2 RTS Article 4 Authentication code and Article 5 Dynamic Linking.
+      allOf:
+        - $ref: "#/components/schemas/BasePermission"
+        - type: object
+          required:
+            - id
+            - payments
+            - merchantAggregatorId
+            - merchantId
+          properties:
+            id:
+              type: string
+              description: |
+                Payment or basket id used for lookup at ASPSP.
+                The user does not approve the id itself or anything implicitly inferred from the id.
+              example: 1234-basket-567
+            payments:
+              type: array
+              items:
+                $ref: "#/components/schemas/PaymentBasePermissionV1"
+            merchantAggregatorId:
+              $ref: "#/components/schemas/merchantAggregatorId"
+            merchantId:
+              $ref: "#/components/schemas/merchantId"
+            checkoutReference:
+              $ref: "#/components/schemas/checkoutReference"
+
+    checkoutReference:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{43}$'
+      example: b8gVVZOc4kMlD1hU1lMjQZK45avvx3uHuKhaYrXZHSo
+      description: >-
+        A reference to the merchant's checkout (the order the cardholder approves), derived from the checkout in the
+        deterministic way described in the guide (Checkout reference): salted disclosures of the checkout's properties,
+        canonicalised with RFC 8785, and SHA-256, base64url without padding. Anyone with the checkout and its salts can
+        compute it, and the wallet can compute it from the disclosed properties and the digests of the others. EPP
+        never sees the checkout itself; it checks that references are equal and stores them as evidence.
+
+    MandatePermissionV1:
+      description: |
+        Signed on a customer‑initiated payment on /v1/recurring/agreements. The cardholder approves the payment and a
+        mandate for future merchant‑initiated payments with a merchant token. payments has one entry for a paying
+        payment and is empty for a zero-amount setup. Properties that are not set are omitted, never written as null.
+        Every amount is written from minor units with exactly two fractional digits and a dot, for example "299.00".
+        merchantTokenId is set only when the request changes an existing merchant token, and is omitted when it creates
+        a new one. It binds the signature to that merchant token, so the signature can't be used to change another
+        merchant token. It is the last property.
+      allOf:
+        - $ref: "#/components/schemas/BasePermission"
+        - type: object
+          required:
+            - id
+            - payments
+            - mandate
+          properties:
+            id:
+              type: string
+              description: The merchantReference of the request.
+              example: 1234-basket-567
+            payments:
+              type: array
+              maxItems: 1
+              items:
+                $ref: "#/components/schemas/PaymentBasePermissionV1"
+            mandate:
+              $ref: "#/components/schemas/MandateBasePermissionV1"
+            merchantTokenId:
+              $ref: "#/components/schemas/merchantTokenId"
+
+    MandateBasePermissionV1:
+      type: object
+      description: |
+        The mandate terms the cardholder signs. additionalCharges are the no-show and delayed charges the cardholder
+        agrees to, each with its own limit. checkoutReference is the optional reference to the checkout the mandate
+        was set up for. Properties must appear in the order listed, and so must the properties
+        of amount (type, value, currency) and frequency (unit, count, maxPaymentsPerPeriod). Properties that are not
+        set are omitted, never written as null.
+        merchantAggregatorId binds the signature to the merchant aggregator the cardholder signs up with. merchantId is
+        the merchant of the customer‑initiated payment; merchant‑initiated payments can come from any merchant of the
+        merchant aggregator.
+      required:
+        - creditorName
+        - merchantAggregatorId
+        - merchantId
+        - productName
+        - type
+        - amount
+      properties:
+        creditorName:
+          $ref: '#/components/schemas/merchantDisplayName'
+        merchantAggregatorId:
+          $ref: '#/components/schemas/merchantAggregatorId'
+        merchantId:
+          $ref: '#/components/schemas/merchantId'
+        productName:
+          $ref: '#/components/schemas/mandateProductName'
+        productDescription:
+          $ref: '#/components/schemas/mandateProductDescription'
+        managementUrl:
+          $ref: '#/components/schemas/mandateManagementUrl'
+        type:
+          $ref: '#/components/schemas/mandateType'
+        amount:
+          type: object
+          required:
+            - type
+            - currency
+          properties:
+            type:
+              $ref: '#/components/schemas/mandateAmountType'
+            value:
+              type: string
+              description: >-
+                The amount limit, written from minor units with exactly two fractional digits and a dot, for example
+                "299.00". Omitted for VARIABLE.
+              example: "299.00"
+            currency:
+              type: string
+              description: |
+                ISO 4217 Alpha 3 currency code.
+              minLength: 3
+              maxLength: 3
+              pattern: "[A-Z]{3}"
+              example: "NOK"
+        frequency:
+          type: object
+          description: Omitted when the mandate has no frequency.
+          required:
+            - unit
+            - count
+            - maxPaymentsPerPeriod
+          properties:
+            unit:
+              $ref: '#/components/schemas/mandateFrequencyUnit'
+            count:
+              type: integer
+              minimum: 1
+              maximum: 31
+              example: 1
+            maxPaymentsPerPeriod:
+              type: integer
+              minimum: 1
+              maximum: 31
+              example: 1
+        maxPayments:
+          type: integer
+          minimum: 1
+          maximum: 999
+          description: Omitted when not set.
+        validFrom:
+          type: string
+          format: date
+          description: Europe/Oslo local date. Omitted when not set.
+        validTo:
+          type: string
+          format: date
+          description: Europe/Oslo local date. Omitted when not set.
+        additionalCharges:
+          type: object
+          description: |
+            Omitted when not set. Properties in the order noShow, delayedCharge; each is omitted when not set.
+            maxAmount is written from minor units with exactly two fractional digits and a dot, for example "1200.00".
+          properties:
+            noShow:
+              type: object
+              required:
+                - maxAmount
+              properties:
+                maxAmount:
+                  type: string
+                  example: "1200.00"
+            delayedCharge:
+              type: object
+              description: Properties in the order maxAmount, withinDays.
+              required:
+                - maxAmount
+                - withinDays
+              properties:
+                maxAmount:
+                  type: string
+                  example: "500.00"
+                withinDays:
+                  type: integer
+                  minimum: 1
+                  maximum: 90
+                  example: 30
+        checkoutReference:
+          $ref: '#/components/schemas/checkoutReference'
+
+    mandateProductName:
+      type: string
+      minLength: 1
+      maxLength: 100
+      description: What the cardholder signs up for, as shown in the wallet. For example "Streaming Premium".
+      example: Streaming Premium
+
+    mandateProductDescription:
+      type: string
+      maxLength: 500
+      description: An optional longer description of the product or agreement, as shown in the wallet.
+
+    mandateManagementUrl:
+      type: string
+      format: uri
+      maxLength: 2048
+      pattern: '^https://'
+      description: >-
+        A page where the cardholder can see and cancel the agreement with the merchant. Required for SUBSCRIPTION and
+        INSTALMENT.
+      example: https://merchant.example/account/subscription
+
+    mandateType:
+      type: string
+      description: |
+        The kind of mandate:
+        * UNCOF - Unscheduled payments, for example top-ups.
+        * SUBSCRIPTION - Payments at a fixed frequency.
+        * INSTALMENT - A fixed number of payments at a fixed frequency.
+      enum: [ UNCOF, SUBSCRIPTION, INSTALMENT ]
+
+    mandateAmountType:
+      type: string
+      description: |
+        How the amount of each merchant‑initiated payment is limited:
+        * FIXED - Every payment equals value.
+        * MAXIMUM - Every payment is at most value.
+        * VARIABLE - No amount limit. Only for UNCOF.
+      enum: [ FIXED, MAXIMUM, VARIABLE ]
+
+    mandateFrequencyUnit:
+      type: string
+      enum: [ DAY, WEEK, MONTH, YEAR ]
+
+    merchantTokenTerminationInitiator:
+      type: string
+      description: |
+        Who terminated the merchant token:
+        * MERCHANT - The merchant.
+        * WALLET - The cardholder's wallet.
+        * ISSUER - The card issuer, for example because the card was closed or replaced.
+      enum: [ MERCHANT, WALLET, ISSUER ]
+
+    merchantTokenEnrolmentReason:
+      type: string
+      description: |
+        Why a merchant token enrolment did not succeed:
+        * PAYMENT_TOKEN_INACTIVE - The cardholder's payment token is not active. Rejected, final.
+        * ENROLMENT_DECLINED - The enrolment was declined. Rejected, final.
+        * TIMEOUT - No answer in time. Failed, can be retried.
+        * TECHNICAL_ERROR - A technical error occurred. Failed, can be retried.
+      enum: [ PAYMENT_TOKEN_INACTIVE, ENROLMENT_DECLINED, TIMEOUT, TECHNICAL_ERROR ]
+
+    merchantTokenSuspensionReason:
+      type: string
+      description: |
+        What was suspended or resumed:
+        * MERCHANT_TOKEN - The merchant token itself.
+        * CARD - The cardholder's card or payment token the merchant token was created from.
+      enum: [ MERCHANT_TOKEN, CARD ]
+
+    merchantTokenUpdateReason:
+      type: string
+      description: |
+        Why a merchant token changed. The merchant token stays usable.
+        * CARD_REPLACED - The merchant token now uses another card: the card was replaced by the issuer, or the
+          cardholder changed card with a customer‑initiated payment (re-linking).
+        * EXPIRY_EXTENDED - The merchant token's expiry date was extended.
+        * MANDATE_CHANGED - The mandate was replaced by a new mandate signed by the cardholder.
+        * CARD_REPLACEMENT_FAILED - A requested card change could not be completed. The merchant token still uses the
+          previous card.
+      enum: [ CARD_REPLACED, EXPIRY_EXTENDED, MANDATE_CHANGED, CARD_REPLACEMENT_FAILED ]
+
+    merchantTokenPaymentEvent:
+      type: string
+      description: |
+        What happened to a merchant‑initiated payment with the merchant token:
+        * AUTHORISED - The payment was authorised (or preauthorised).
+        * DECLINED - The issuer declined the payment.
+        * REJECTED - EPP rejected the payment before it reached the issuer, for example because a mandate limit was
+          reached.
+        * CAPTURED - An amount was captured.
+        * CANCELLED - An uncaptured authorisation was cancelled.
+        * REFUNDED - An amount was refunded.
+      enum: [ AUTHORISED, DECLINED, REJECTED, CAPTURED, CANCELLED, REFUNDED ]
+
+    MerchantTokenPayment:
+      type: object
+      description: >-
+        A merchant‑initiated payment event, sent to the cardholder's wallet when its token requestor has opted in to
+        payment notifications during onboarding. The wallet can show the payment to the cardholder. amount is the
+        amount of this event: the authorised, captured or refunded amount, or the requested amount when declined or
+        rejected.
+      required:
+        - messageId
+        - merchantTokenId
+        - paymentId
+        - event
+        - amount
+        - merchantDisplayName
+        - time
+      properties:
+        messageId:
+          $ref: '#/components/schemas/messageId'
+        merchantTokenId:
+          $ref: '#/components/schemas/merchantTokenId'
+        paymentId:
+          $ref: '#/components/schemas/paymentId'
+        event:
+          $ref: '#/components/schemas/merchantTokenPaymentEvent'
+        amount:
+          $ref: '#/components/schemas/Amount'
+        merchantDisplayName:
+          $ref: '#/components/schemas/merchantDisplayName'
+        merchantOrderMessage:
+          type: string
+          maxLength: 50
+          description: The merchant's message about the payment, if the merchant gave one.
+        time:
+          type: string
+          format: date-time
+          description: When the event happened.
+
+    Mandate:
+      type: object
+      description: |
+        The cardholder's mandate for future merchant‑initiated payments with the merchant token. It is signed in the
+        mandate.v1 permission statement and enforced on every merchant‑initiated payment.
+
+        Allowed combinations:
+
+        | type         | amount.type              | frequency | maxPayments |
+        |--------------|--------------------------|-----------|-------------|
+        | UNCOF        | FIXED, MAXIMUM, VARIABLE | optional  | optional    |
+        | SUBSCRIPTION | FIXED, MAXIMUM           | required  | optional    |
+        | INSTALMENT   | FIXED, MAXIMUM           | required  | required    |
+
+        amount.value is required for FIXED and MAXIMUM, and absent for VARIABLE. managementUrl is required for
+        SUBSCRIPTION and INSTALMENT. A request that breaks these rules is rejected.
+
+        Validity: the mandate is valid from the start of validFrom (Europe/Oslo), or from the transaction time of the
+        customer‑initiated payment when validFrom is not set, to the end of validTo (Europe/Oslo), or without end when
+        validTo is not set. Periods start at the beginning of the validity.
+
+        The amount rule applies to merchant‑initiated payments only. A paying customer‑initiated payment may have a
+        different amount than the recurring amount, for example to include a setup fee or a prorated first period. The
+        cardholder signs both amounts, and the wallet shows them separately. Its currency must equal the mandate's
+        currency.
+      required:
+        - productName
+        - type
+        - amount
+      properties:
+        productName:
+          $ref: '#/components/schemas/mandateProductName'
+        productDescription:
+          $ref: '#/components/schemas/mandateProductDescription'
+        managementUrl:
+          $ref: '#/components/schemas/mandateManagementUrl'
+        type:
+          $ref: '#/components/schemas/mandateType'
+        amount:
+          $ref: '#/components/schemas/MandateAmount'
+        frequency:
+          $ref: '#/components/schemas/MandateFrequency'
+        maxPayments:
+          type: integer
+          minimum: 1
+          maximum: 999
+          description: >-
+            The total number of approved payments, including a paying customer‑initiated payment. Declined and fully
+            reversed payments do not count; refunded and cancelled payments do. Payments with reason NO_SHOW or
+            DELAYED_CHARGE do not count. Required for INSTALMENT.
+        validFrom:
+          type: string
+          format: date
+          description: >-
+            No merchant‑initiated payment is accepted before the start of this day (Europe/Oslo). When not set, the
+            mandate is valid from the transaction time of the customer‑initiated payment. Must not be after validTo.
+            For a new merchant token, it must not be before the day of the customer‑initiated payment. When the request
+            changes an existing merchant token (merchantTokenId), validFrom may be the merchant token's current
+            validFrom unchanged, even if that day has passed, and the start of its periods is kept; a different
+            validFrom must not be before the day of the change. A paying customer‑initiated payment counts towards
+            maxPayments, but not towards any period when validFrom is set.
+        validTo:
+          type: string
+          format: date
+          description: >-
+            No merchant‑initiated payment is accepted after the end of this day (Europe/Oslo).
+        additionalCharges:
+          $ref: '#/components/schemas/MandateAdditionalCharges'
+        checkoutReference:
+          description: >-
+            Optional. Binds the mandate to the checkout the cardholder approves. Signed in mandate.v1. When the mandate
+            allows one payment (maxPayments 1), a merchant‑initiated payment is only accepted with the same
+            checkoutReference.
+          allOf:
+            - $ref: '#/components/schemas/checkoutReference'
+
+    MandateAdditionalCharges:
+      type: object
+      description: >-
+        Charges the cardholder agrees to in addition to the mandate's payments, each limited to its purpose. A
+        merchant‑initiated payment with reason NO_SHOW or DELAYED_CHARGE is only accepted when the mandate declares
+        that kind of charge, and only within its own limit; the mandate's amount rule does not apply to it, and it
+        does not count towards maxPaymentsPerPeriod or maxPayments. Signed in mandate.v1. The limits apply per
+        underlying payment: the customer‑initiated or SCHEDULED payment at the start of the relatedPaymentId chain. A
+        NO_SHOW or DELAYED_CHARGE payment is never itself an underlying payment, so it can't start a new allowance or
+        time window.
+      properties:
+        noShow:
+          type: object
+          description: >-
+            A fee if the cardholder does not show up, at most one per underlying payment (which may be the
+            customer‑initiated payment).
+          required:
+            - maxAmount
+          properties:
+            maxAmount:
+              type: integer
+              format: int64
+              minimum: 1
+              description: The highest fee in minor units, in the mandate's currency.
+              example: 120000
+        delayedCharge:
+          type: object
+          description: >-
+            Charges after the underlying payment, for example a hotel minibar after checkout. Their sum per
+            underlying payment is at most maxAmount, and each must come within withinDays of the underlying payment.
+          required:
+            - maxAmount
+            - withinDays
+          properties:
+            maxAmount:
+              type: integer
+              format: int64
+              minimum: 1
+              description: The highest total of delayed charges per underlying payment, in minor units.
+              example: 50000
+            withinDays:
+              type: integer
+              minimum: 1
+              maximum: 90
+              description: The number of days after the underlying payment's transaction time (Europe/Oslo dates).
+              example: 30
+
+    MandateAmount:
+      type: object
+      required:
+        - type
+        - currency
+      properties:
+        type:
+          $ref: '#/components/schemas/mandateAmountType'
+        value:
+          type: integer
+          format: int64
+          minimum: 1
+          description: >-
+            The amount limit in minor units. Required for FIXED and MAXIMUM, absent for VARIABLE.
+          example: 29900
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+          description: >-
+            The three-character ISO 4217 code. The only supported currency is 'NOK'. Must equal the currency of the
+            customer‑initiated payment.
+          example: NOK
+          pattern: 'NOK'
+
+    MandateFrequency:
+      type: object
+      description: >-
+        Required for SUBSCRIPTION and INSTALMENT, optional for UNCOF. Periods start at the beginning of the mandate's
+        validity (the start of validFrom, or the transaction time of the customer‑initiated payment), in Europe/Oslo.
+      required:
+        - unit
+        - count
+      properties:
+        unit:
+          $ref: '#/components/schemas/mandateFrequencyUnit'
+        count:
+          type: integer
+          minimum: 1
+          maximum: 31
+          description: The length of one period in units.
+        maxPaymentsPerPeriod:
+          type: integer
+          minimum: 1
+          maximum: 31
+          default: 1
+          description: >-
+            The number of approved payments allowed in one period. When validFrom is not set, a paying
+            customer‑initiated payment counts towards the first period; a zero-amount setup does not. When validFrom
+            is set, only merchant‑initiated payments count. Declined and fully reversed payments do not count;
+            refunded and cancelled payments do. Payments with reason NO_SHOW or DELAYED_CHARGE
+            do not count. Retries of declined payments are limited separately by BankAxept, not by the mandate.
+
     PaymentToken:
       type: object
       required:
@@ -211,12 +742,15 @@ components:
       example: "7f60d761-f27d-43d3-8ee9-53881b3c868d"
       description: >-
         The identifier for a specific payment.
-    agreementId:
+    merchantTokenId:
       type: string
       format: uuid
-      example: "5b7e9f2c-8a1d-4e3b-a7c9-3f5d8e1a4b6c"
+      example: "0c4f8e2a-7d3b-4a9e-b1c6-5e2f9a8d7b43"
       description: >-
-        The identifier for a specific recurring agreement.
+        The identifier for a specific merchant token: a payment token bound to one merchant aggregator, created from
+        the cardholder's payment token after an approved customer‑initiated payment with a mandate. Any merchant of
+        the merchant aggregator can use this identifier for merchant‑initiated payments, and none of them receives the
+        token's card data.
     merchantName:
       type: string
       maxLength: 100
@@ -261,7 +795,9 @@ components:
       type: string
       maxLength: 36
       description: >-
-        The merchant aggregator's unique identifier.
+        The merchant aggregator's unique identifier. Merchant tokens belong to the merchant aggregator, and any of its
+        merchants (merchantId) can use them. The integrator that holds the merchant aggregator's credentials acts for
+        the merchant aggregator.
     correlationId:
       type: string
       maxLength: 36
@@ -367,12 +903,6 @@ components:
       required: true
       schema:
         $ref: '#/components/schemas/paymentId'
-    agreementId:
-      name: agreementId
-      in: path
-      required: true
-      schema:
-        $ref: '#/components/schemas/agreementId'
     merchantId:
       name: merchantId
       in: path
@@ -406,6 +936,12 @@ components:
       required: true
       schema:
         $ref: '#/components/schemas/tokenId'
+    merchantTokenId:
+      name: merchantTokenId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/merchantTokenId'
     tokenRequestorReference:
       name: tokenRequestorReference
       in: path
