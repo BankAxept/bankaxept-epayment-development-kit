@@ -47,19 +47,3 @@ sequenceDiagram
         ePaymentPlatform -->> Integrator: 202 Accepted.
     end
 ```
-
-## Migration from recurring agreements
-
-The earlier pilot contract identified a recurring agreement with an `agreementId`, treated `type`, `interval` and
-`count` as informational only, and terminated an agreement with a `DELETE` request. Merchant tokens replace this
-contract without a transition period:
-
-- From the cutover, MITs must contain `merchantTokenId`; an MIT with only an `agreementId` is rejected.
-- The payment callback for `/v1/recurring/agreements` returns `merchantTokenId` instead of `agreementId`.
-- The `DELETE` termination of a recurring agreement is removed. Merchant tokens are terminated with
-  `POST /v1/merchant-tokens/{merchantTokenId}/termination`.
-- Recurring agreements created before the cutover are not converted into merchant tokens. BankAxept terminates them
-  at the cutover. To keep charging a cardholder, send a new CIT with a `mandate`, approved by the cardholder, after
-  the cutover.
-
-BankAxept agrees the cutover date with each pilot merchant.

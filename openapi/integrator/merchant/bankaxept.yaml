@@ -787,8 +787,7 @@ components:
     PaymentAgreementRequest:
       type: object
       description: >-
-        A customer‑initiated payment with a mandate. mandate is required for merchant tokens.
-        type, interval and count are deprecated and replaced by mandate. An amount.value of 0 is a zero-amount setup,
+        A customer‑initiated payment with a mandate. An amount.value of 0 is a zero-amount setup,
         which establishes the mandate and the merchant token without charging the cardholder.
 
         With merchantTokenId, the request changes that existing, active merchant token instead of creating a new one.
@@ -803,6 +802,7 @@ components:
         Both can happen in the same request. The mandate is always signed again, unchanged or not, and the signed
         mandate.v1 includes merchantTokenId. A request whose merchantTokenId differs from the signed one is rejected.
       required:
+        - mandate
         - amount
         - merchantAggregatorId
         - merchantId
@@ -817,43 +817,6 @@ components:
           $ref: '../components.yaml#/components/schemas/Mandate'
         merchantTokenId:
           $ref: '../components.yaml#/components/schemas/merchantTokenId'
-        type:
-          type: string
-          enum: [ UNCOF, SUBSCRIPTION, INSTALMENT ]
-          deprecated: true
-          description: >-
-            Specifies the context of the recurring recurring agreement.
-            Allowed values are "UNCOF", "SUBSCRIPTION" and "INSTALMENT" (Only "UNCOF" is supported in pilot).
-            Deprecated: use mandate.type.
-        interval:
-          type: object
-          deprecated: true
-          description: >-
-            Defines how often recurring payments occur. This field is required when type is SUBSCRIPTION and INSTALMENT.
-            Deprecated: use mandate.frequency.
-          required:
-            - unit
-            - count
-          properties:
-            unit:
-              type: string
-              description: >-
-                The time unit for the recurring payment interval. Example: setting unit to WEEK with count 2 means payments occur every 2 weeks.
-              enum: [ DAY, WEEK, MONTH, YEAR ]
-            count:
-              type: integer
-              description: >-
-                The number of time units between each recurring payment. Example: setting count to 2 with unit WEEK means payments occur every 2 weeks.
-              minimum: 1
-              maximum: 31
-        count:
-          type: integer
-          deprecated: true
-          description: >-
-            The total number of payments in the recurring payment agreement. This field is required when type is INSTALMENT.
-            Deprecated: use mandate.maxPayments.
-          minimum: 1
-          maximum: 999
         amount:
           $ref: '../components.yaml#/components/schemas/Amount'
         automaticCapture:

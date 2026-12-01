@@ -224,6 +224,9 @@ components:
         can't be submitted for another merchant with the same display name. Properties must appear in the order
         listed; checkoutReference is last and omitted when not set. payment.v1 is accepted until a date agreed with
         the wallets.
+        The amount of each payment uses the encoding of permissionAmount, not the looser encodings
+        PaymentBasePermissionV1 allows for payment.v1: exactly two fractional digits and a dot, with no sign, grouping
+        or exponent, for example "299.00".
         This must satisfy PSD2 RTS Article 4 Authentication code and Article 5 Dynamic Linking.
       allOf:
         - $ref: "#/components/schemas/BasePermission"
@@ -243,13 +246,29 @@ components:
             payments:
               type: array
               items:
-                $ref: "#/components/schemas/PaymentBasePermissionV1"
+                allOf:
+                  - $ref: "#/components/schemas/PaymentBasePermissionV1"
+                  - type: object
+                    properties:
+                      amount:
+                        $ref: "#/components/schemas/permissionAmount"
             merchantAggregatorId:
               $ref: "#/components/schemas/merchantAggregatorId"
             merchantId:
               $ref: "#/components/schemas/merchantId"
             checkoutReference:
               $ref: "#/components/schemas/checkoutReference"
+
+    permissionAmount:
+      type: string
+      pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$'
+      example: "299.00"
+      description: >-
+        An amount in a payment.v2 or mandate.v1 permission statement, written from its minor units with exactly two
+        fractional digits and a dot as the decimal separator. No sign, no grouping separators, no exponent and no
+        leading zeros other than a single 0 before the dot. For example, 29900 minor units is "299.00", 100 is "1.00"
+        and 5 is "0.05"; "299", "299.0", "+299.00", "1 056.00", "1,056.00" and "2.99E2" are invalid. EPP rebuilds the
+        digest with this encoding, so any other encoding fails authentication.
 
     checkoutReference:
       type: string
@@ -267,7 +286,7 @@ components:
         Signed on a customer‑initiated payment on /v1/recurring/agreements. The cardholder approves the payment and a
         mandate for future merchant‑initiated payments with a merchant token. payments has one entry for a paying
         payment and is empty for a zero-amount setup. Properties that are not set are omitted, never written as null.
-        Every amount is written from minor units with exactly two fractional digits and a dot, for example "299.00".
+        Every amount is encoded as permissionAmount, for example "299.00".
         merchantTokenId is set only when the request changes an existing merchant token, and is omitted when it creates
         a new one. It binds the signature to that merchant token, so the signature can't be used to change another
         merchant token. It is the last property.
@@ -287,7 +306,12 @@ components:
               type: array
               maxItems: 1
               items:
-                $ref: "#/components/schemas/PaymentBasePermissionV1"
+                allOf:
+                  - $ref: "#/components/schemas/PaymentBasePermissionV1"
+                  - type: object
+                    properties:
+                      amount:
+                        $ref: "#/components/schemas/permissionAmount"
             mandate:
               $ref: "#/components/schemas/MandateBasePermissionV1"
             merchantTokenId:
@@ -335,11 +359,9 @@ components:
             type:
               $ref: '#/components/schemas/mandateAmountType'
             value:
-              type: string
-              description: >-
-                The amount limit, written from minor units with exactly two fractional digits and a dot, for example
-                "299.00". Omitted for VARIABLE.
-              example: "299.00"
+              description: The amount limit, encoded as permissionAmount. Omitted for VARIABLE.
+              allOf:
+                - $ref: '#/components/schemas/permissionAmount'
             currency:
               type: string
               description: |
@@ -385,7 +407,7 @@ components:
           type: object
           description: |
             Omitted when not set. Properties in the order noShow, delayedCharge; each is omitted when not set.
-            maxAmount is written from minor units with exactly two fractional digits and a dot, for example "1200.00".
+            maxAmount is encoded as permissionAmount, for example "1200.00".
           properties:
             noShow:
               type: object
@@ -393,8 +415,7 @@ components:
                 - maxAmount
               properties:
                 maxAmount:
-                  type: string
-                  example: "1200.00"
+                  $ref: '#/components/schemas/permissionAmount'
             delayedCharge:
               type: object
               description: Properties in the order maxAmount, withinDays.
@@ -403,8 +424,7 @@ components:
                 - withinDays
               properties:
                 maxAmount:
-                  type: string
-                  example: "500.00"
+                  $ref: '#/components/schemas/permissionAmount'
                 withinDays:
                   type: integer
                   minimum: 1
