@@ -223,10 +223,11 @@ your payments.
    - `Rejected` is final; a new customer‑initiated payment is needed.
    - `Failed` is transient; retry with `POST /v1/merchant-tokens/{merchantTokenId}/enrolment`.
 4. The merchant sends merchant‑initiated payments to `/v1/recurring/payments` with the `merchantTokenId`. Each payment
-   must be within the mandate: amount, frequency, number of approved payments, and start and end date. Declined and
-   reversed payments do not use up the mandate; refunded and cancelled payments do. A partial reversal frees the
-   reversed amount. No-show fees and delayed charges never use up the mandate, but are only accepted when the mandate
-   declares them in `additionalCharges`, within their own limits.
+   must be within the mandate: amount, frequency, number of approved payments, and start and end date. Declined
+   payments do not count towards `maxPayments` or `maxPaymentsPerPeriod`. A counted payment keeps counting after a
+   partial reversal, refund or cancellation; only a full reversal removes it from the count. No-show fees and delayed
+   charges never use up the mandate, but are only accepted when the mandate declares them in `additionalCharges`,
+   within their own limits.
    To bind a payment to an order, put the order's `checkoutReference` in the signed payment; a mandate for one
    payment with a `checkoutReference` only accepts that reference.
    If EPP rejects a payment, the callback has an `errorCode` and, when a later
