@@ -51,6 +51,25 @@ public class AccessTokenSubscriberTest {
   }
 
   @Test
+  public void should_complete_future_without_blocking() {
+    doAnswer((Answer<Void>) invocation -> {
+      ((Flow.Subscriber<String>) invocation.getArgument(0)).onNext("a-token");
+      return null;
+    }).when(processorMock).subscribe(any());
+    assertThat(new AccessTokenSubscriber(processorMock).toFuture(Duration.ofSeconds(1))).isCompletedWithValue("a-token");
+  }
+
+  @Test
+  public void future_times_out_with_access_failed() {
+    assertThat(new AccessTokenSubscriber(processorMock).toFuture(Duration.ofMillis(50)))
+        .failsWithin(Duration.ofSeconds(1))
+        .withThrowableThat()
+        .havingCause()
+        .isInstanceOf(AccessFailed.class)
+        .withCauseInstanceOf(TimeoutException.class);
+  }
+
+  @Test
   public void timeout() {
     subscriber = new AccessTokenSubscriber(processorMock);
     assertThatThrownBy(() -> subscriber.get(Duration.ofSeconds(1)))

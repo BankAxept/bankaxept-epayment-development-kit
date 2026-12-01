@@ -30,7 +30,7 @@ public class BaseClient {
 
   private BaseClient(HttpClient httpClient, AccessTokenPublisher tokenPublisher) {
     this.httpClient = httpClient;
-    this.tokenPublisher = tokenPublisher;
+    this.tokenPublisher = tokenPublisher == null ? new EmptyAccessTokenPublisher() : tokenPublisher;
   }
 
   private Map<String, List<String>> filterHeaders(
@@ -42,21 +42,37 @@ public class BaseClient {
     if (correlationId != null) {
       filteredHeaders.put("X-Correlation-Id", List.of(correlationId));
     }
-    if (!(tokenPublisher instanceof EmptyAccessTokenPublisher))
-      filteredHeaders.put(
-          "Authorization",
-          List.of("Bearer " + new AccessTokenSubscriber(tokenPublisher).get(tokenTimeout))
-      );
     if (hasBody && !headers.containsKey("Content-Type"))
       filteredHeaders.put("Content-Type", List.of("application/json"));
     return filteredHeaders;
+  }
+
+  /**
+   * The access token is resolved when the returned publisher is subscribed to, without blocking the calling thread.
+   * Failing to obtain a token is signalled to the subscriber as {@link AccessFailed}.
+   */
+  private Flow.Publisher<HttpResponse> authorized(
+      Map<String, List<String>> headers,
+      Function<Map<String, List<String>>, Flow.Publisher<HttpResponse>> request
+  ) {
+    if (tokenPublisher instanceof EmptyAccessTokenPublisher) {
+      return request.apply(headers);
+    }
+    return new DeferredPublisher<String, HttpResponse>(
+        () -> new AccessTokenSubscriber(tokenPublisher).toFuture(tokenTimeout),
+        token -> {
+          var authorizedHeaders = new LinkedHashMap<>(headers);
+          authorizedHeaders.put("Authorization", List.of("Bearer " + token));
+          return request.apply(authorizedHeaders);
+        }
+    );
   }
 
   public Flow.Publisher<HttpResponse> get(
       String uri,
       Map<String, List<String>> headers
   ) {
-    return httpClient.get(uri, filterHeaders(headers, null, false));
+    return authorized(filterHeaders(headers, null, false), h -> httpClient.get(uri, h));
   }
 
   public Flow.Publisher<HttpResponse> post(
@@ -73,14 +89,14 @@ public class BaseClient {
       String correlationId,
       Map<String, List<String>> headers
   ) {
-    return httpClient.post(uri, body, filterHeaders(headers, correlationId, true));
+    return authorized(filterHeaders(headers, correlationId, true), h -> httpClient.post(uri, body, h));
   }
 
   public Flow.Publisher<HttpResponse> delete(
       String uri,
       String correlationId
   ) {
-    return httpClient.delete(uri, filterHeaders(Map.of(), correlationId, false));
+    return authorized(filterHeaders(Map.of(), correlationId, false), h -> httpClient.delete(uri, h));
   }
 
   public Flow.Publisher<HttpResponse> put(
@@ -88,7 +104,7 @@ public class BaseClient {
       Flow.Publisher<String> body,
       String correlationId
   ) {
-    return httpClient.put(uri, body, filterHeaders(Map.of(), correlationId, true));
+    return authorized(filterHeaders(Map.of(), correlationId, true), h -> httpClient.put(uri, body, h));
   }
 
   public void shutDown() {
@@ -118,6 +134,15 @@ public class BaseClient {
 
     public Builder withSuppliedToken(Supplier<String> tokenSupplier) {
       this.tokenPublisher = new SuppliedAccessTokenPublisher(tokenSupplier);
+      return this;
+    }
+
+    /**
+     * Uses the first token emitted by the given publisher for each request. Prefer this over
+     * {@link #withSuppliedToken(Supplier)} when the token is obtained asynchronously, as it avoids blocking.
+     */
+    public Builder withTokenPublisher(Flow.Publisher<String> tokenPublisher) {
+      this.tokenPublisher = tokenPublisher::subscribe;
       return this;
     }
 

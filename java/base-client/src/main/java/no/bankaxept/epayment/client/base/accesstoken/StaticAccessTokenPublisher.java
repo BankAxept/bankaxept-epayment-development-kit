@@ -5,7 +5,7 @@ import java.util.concurrent.Flow;
 
 public class StaticAccessTokenPublisher implements AccessTokenPublisher {
 
-  private String token;
+  private final String token;
 
   public StaticAccessTokenPublisher(String token) {
     this.token = token;
@@ -13,6 +13,6 @@ public class StaticAccessTokenPublisher implements AccessTokenPublisher {
 
   @Override
   public void subscribe(Flow.Subscriber<? super String> subscriber) {
-    subscriber.onNext(token);
+    SingleValueSubscription.emit(subscriber, () -> token);
   }
 }

@@ -142,13 +142,20 @@ public class ScheduledAccessTokenPublisher implements AccessTokenPublisher, Flow
       public void cancel() {}
     });
     var token = atomicToken.get();
-    if (token != null && token.getExpiry().isAfter(clock.instant()))
+    if (token != null && token.getExpiry().isAfter(clock.instant())) {
       subscriber.onNext(token.getToken());
-    else {
-      synchronized (subscribers) {
+      return;
+    }
+    synchronized (subscribers) {
+      // Re-check under the lock: onNext may have published a token and drained the queue after the read above,
+      // which would otherwise leave this subscriber waiting until the next scheduled refresh.
+      token = atomicToken.get();
+      if (token == null || !token.getExpiry().isAfter(clock.instant())) {
         subscribers.add(subscriber);
+        return;
       }
     }
+    subscriber.onNext(token.getToken());
   }
 
   public static class Builder {
