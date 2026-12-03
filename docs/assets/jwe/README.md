@@ -13,8 +13,11 @@ Payment PermissionGrant payload.
 ### Payment
 
 ```json
-{"type":"payment.v1","iat":1750000000,"iss":"authentication-provider-id","nonce":"550e8400-e29b-41d4-a716-446655440000","sub":"nnin:13087512345","permissionId":"payment-permission-id","digest":"QomjM9YUvFcj0bd0Xjr39uMTaKzb1D54H_YAbHicy4Q"}
+{"type":"payment.v1","iat":1750000000,"iss":"authentication-provider-id","nonce":"550e8400-e29b-41d4-a716-446655440000","sub":"nnin:13087512345","permissionId":"payment-permission-id","digest":"PhQ8Q_hqsYy87sFrTsLF6C4O5YVeRIUPQXp6kBXv-4c"}
 ```
+
+The digest is the `payment.v1` permission statement for a payment of `9950` minor units (`"99.50"`), the same input as
+the Bash example in [Digest validation examples](../../authentication_interoperability.md#bash-example-payment).
 
 ### Account Number Enrolment
 
