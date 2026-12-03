@@ -1,6 +1,7 @@
 package no.bankaxept.epayment.client.base.accesstoken;
 
 import java.time.Duration;
+import java.util.NoSuchElementException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Flow;
@@ -11,17 +12,27 @@ public class AccessTokenSubscriber implements Flow.Subscriber<String> {
 
   private final CompletableFuture<String> token = new CompletableFuture<>();
 
-  public AccessTokenSubscriber(AccessTokenPublisher tokenProcessor) {
+  public AccessTokenSubscriber(Flow.Publisher<String> tokenProcessor) {
     tokenProcessor.subscribe(this);
   }
 
   @Override
   public void onSubscribe(Flow.Subscription subscription) {
+    token.whenComplete((value, error) -> {
+      if (error != null) {
+        subscription.cancel();
+      }
+    });
+    subscription.request(1);
   }
 
   @Override
   public void onNext(String item) {
-    token.complete(item);
+    if (item == null) {
+      token.completeExceptionally(new NoSuchElementException("Token publisher provided no token"));
+    } else {
+      token.complete(item);
+    }
   }
 
   @Override
@@ -31,6 +42,11 @@ public class AccessTokenSubscriber implements Flow.Subscriber<String> {
 
   @Override
   public void onComplete() {
+    token.completeExceptionally(new NoSuchElementException("Token publisher completed without a token"));
+  }
+
+  public CompletableFuture<String> future() {
+    return token;
   }
 
   public String get(Duration timeout) {
@@ -42,4 +58,5 @@ public class AccessTokenSubscriber implements Flow.Subscriber<String> {
       throw new AccessFailed(e);
     }
   }
+
 }

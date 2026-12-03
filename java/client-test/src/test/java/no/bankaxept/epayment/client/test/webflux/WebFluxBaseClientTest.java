@@ -7,14 +7,18 @@ import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.removeStub;
 import static com.github.tomakehurst.wiremock.client.WireMock.serverError;
 import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static com.github.tomakehurst.wiremock.client.WireMock.unauthorized;
+import static org.assertj.core.api.Assertions.assertThat;
 
 import com.github.tomakehurst.wiremock.client.MappingBuilder;
 import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.matching.EqualToPattern;
+import java.net.URL;
+import java.util.concurrent.atomic.AtomicInteger;
 import no.bankaxept.epayment.client.base.AccessFailed;
+import no.bankaxept.epayment.client.base.BaseClient;
 import no.bankaxept.epayment.client.base.http.HttpResponse;
 import no.bankaxept.epayment.client.base.http.HttpStatus;
 import no.bankaxept.epayment.client.base.http.HttpStatusException;
@@ -57,31 +61,57 @@ public class WebFluxBaseClientTest extends AbstractBaseClientWireMockTest {
     public void should_fail_if_client_error_when_fetching_token(WireMockRuntimeInfo wmRuntimeInfo) throws MalformedURLException {
       stubFor(tokenEndpointMapping(forbidden()));
       baseClient = createScheduledBaseClient(wmRuntimeInfo.getHttpPort());
-      assertThatThrownBy(() -> baseClient.post("/test", emptyPublisher(), "1")).isInstanceOf(AccessFailed.class)
-          .cause().isInstanceOf(HttpStatusException.class)
-          .hasFieldOrPropertyWithValue("HttpStatus", new HttpStatus(403));
+      StepVerifier.create(JdkFlowAdapter.flowPublisherToFlux(baseClient.post("/test", emptyPublisher(), "1")))
+          .expectErrorSatisfies(error -> assertThat(error).isInstanceOf(AccessFailed.class)
+              .cause().isInstanceOf(HttpStatusException.class)
+              .hasFieldOrPropertyWithValue("HttpStatus", new HttpStatus(403)))
+          .verify();
     }
 
     @Test
     public void should_fail_if_connection_reset_when_fetching_token(WireMockRuntimeInfo wmRuntimeInfo) throws MalformedURLException {
       stubFor(tokenEndpointMapping(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
       baseClient = createScheduledBaseClient(wmRuntimeInfo.getHttpPort());
-      assertThatThrownBy(() -> baseClient.post("/test", emptyPublisher(), "1")).isInstanceOf(AccessFailed.class);
+      StepVerifier.create(JdkFlowAdapter.flowPublisherToFlux(baseClient.post("/test", emptyPublisher(), "1")))
+          .expectError(AccessFailed.class)
+          .verify();
     }
 
     @Test
     public void new_token_is_fetched_after_error(WireMockRuntimeInfo wmRuntimeInfo) throws MalformedURLException {
       stubFor(tokenEndpointMapping(serverError()));
       baseClient = createScheduledBaseClient(wmRuntimeInfo.getHttpPort());
-      assertThatThrownBy(() -> baseClient.post("/test", emptyPublisher(), "1")).isInstanceOf(AccessFailed.class)
-          .cause().isInstanceOf(HttpStatusException.class)
-          .hasFieldOrPropertyWithValue("HttpStatus", new HttpStatus(500));
+      StepVerifier.create(JdkFlowAdapter.flowPublisherToFlux(baseClient.post("/test", emptyPublisher(), "1")))
+          .expectErrorSatisfies(error -> assertThat(error).isInstanceOf(AccessFailed.class)
+              .cause().isInstanceOf(HttpStatusException.class)
+              .hasFieldOrPropertyWithValue("HttpStatus", new HttpStatus(500)))
+          .verify();
       removeStub(tokenEndpointMapping(serverError()));
       stubFor(tokenEndpointMapping(validTokenResponse()));
       StepVerifier.create(JdkFlowAdapter.flowPublisherToFlux(baseClient.post("/test", emptyPublisher(), "1")))
           .expectNext(new HttpResponse(200, ""))
           .verifyComplete();        //Added delay for consistency
     }
+  }
+
+  @Test
+  public void retry_in_transformer_uses_latest_access_token(WireMockRuntimeInfo wmRuntimeInfo) throws MalformedURLException {
+    var tokenCount = new AtomicInteger();
+    baseClient = new BaseClient.Builder(
+        new URL("http://localhost:" + wmRuntimeInfo.getHttpPort()),
+        response -> JdkFlowAdapter.publisherToFlowPublisher(JdkFlowAdapter.flowPublisherToFlux(response).retry(1))
+    )
+        .withSuppliedToken(() -> "token-" + tokenCount.incrementAndGet())
+        .build();
+    stubFor(post("/test")
+        .withHeader("Authorization", new EqualToPattern("Bearer token-1"))
+        .willReturn(unauthorized()));
+    stubFor(testEndpointMapping("token-2"));
+
+    StepVerifier.create(JdkFlowAdapter.flowPublisherToFlux(baseClient.post("/test", emptyPublisher(), "1")))
+        .expectNext(new HttpResponse(200, ""))
+        .verifyComplete();
+    assertThat(tokenCount).hasValue(2);
   }
 
   private MappingBuilder testEndpointMapping() {

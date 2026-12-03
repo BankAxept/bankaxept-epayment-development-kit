@@ -154,7 +154,6 @@ public class ScheduledAccessTokenPublisher implements AccessTokenPublisher, Flow
   public static class Builder {
 
     private URL url;
-    private HttpClient httpClient;
     private ScheduledExecutorService scheduler;
     private Clock clock = Clock.systemDefaultZone();
 
@@ -164,11 +163,6 @@ public class ScheduledAccessTokenPublisher implements AccessTokenPublisher, Flow
     ));
     private GrantType grantType;
     private List<String> scopes = new ArrayList<>();
-
-    public Builder httpClient(HttpClient httpClient) {
-      this.httpClient = httpClient;
-      return this;
-    }
 
     public Builder url(URL url) {
       this.url = url;
@@ -212,12 +206,10 @@ public class ScheduledAccessTokenPublisher implements AccessTokenPublisher, Flow
       if (url == null) {
         throw new IllegalArgumentException("Url is not set");
       }
-      if (httpClient == null) {
-        httpClient = ServiceLoader.load(HttpClientProvider.class)
+      HttpClient httpClient = ServiceLoader.load(HttpClientProvider.class)
             .findFirst()
             .map(httpClientProvider -> httpClientProvider.create(url.toString(), Function.identity()))
             .orElseThrow(() -> new IllegalStateException("HttpClientProvider SPI implementation must be provided"));
-      }
       return new ScheduledAccessTokenPublisher(url, headers, createBody(), clock, getSchedulerOrDefault(), httpClient);
     }
 
@@ -233,4 +225,5 @@ public class ScheduledAccessTokenPublisher implements AccessTokenPublisher, Flow
       return body.toString();
     }
   }
+
 }
