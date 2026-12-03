@@ -46,7 +46,8 @@ The Merchant Name is part of the information exchange as seen in our
 >
 > creditorName: Merchant display name. Set by Wallet.
 >
-> amount: Set by Wallet.
+> amount: Set by Wallet. Written from the minor units of the payment request with exactly two fractional digits and a
+> dot, with no sign, grouping or exponent: `9950` is `"99.50"` and `10000` is `"100.00"`.
 >
 > currency: Set by Wallet.
 
@@ -121,11 +122,11 @@ The `mandate.v1` permission statement contains these properties in order:
 
 Properties that are not set are omitted, never written as `null`.
 
-In `payment.v2` and `mandate.v1`, every amount (the payment amount, `mandate.amount.value` and the
-`additionalCharges` amounts) is written from its minor units with exactly two fractional digits and a dot, with no
-sign, grouping or exponent: `29900` is `"299.00"`, `100` is `"1.00"` and `5` is `"0.05"`. EPP rebuilds the digest
-this way, so `"299"` or `"299.0"` gives a different digest and fails. The examples below include whole amounts
-(`"299.00"`, `"2400.00"`).
+In every payment permission statement (`payment.v1`, `payment.v2` and `mandate.v1`), every amount (the payment
+amount, and in `mandate.v1` also `mandate.amount.value` and the `additionalCharges` amounts) is written from its minor
+units with exactly two fractional digits and a dot, with no sign, grouping or exponent: `29900` is `"299.00"`, `9950`
+is `"99.50"`, `100` is `"1.00"` and `5` is `"0.05"`. EPP rebuilds the digest this way, so `"299"` or `"299.0"` gives a
+different digest and fails. The examples below include whole amounts (`"299.00"`, `"2400.00"`).
 
 When another party submits the payment for the wallet (passthrough, for example a payment service provider), the
 wallet should put the values the cardholder signed into `PaymentCardholderAuthenticationData` before encrypting it:
@@ -378,14 +379,14 @@ erDiagram
     Payments {
         string merchantReference "The merchant reference from the root of the payment request"
         string displayName "The merchant display name from the root of the payment request"
-        string amount "The amount from the root of the payment request. IMPORTANT: The amount must be given with fractional digits The decimal separator is a dot!"
+        string amount "The amount from the root of the payment request. IMPORTANT: Exactly two fractional digits with a dot, for example 99.50 for 9950 minor units!"
         string currency "The currency from the root of the payment request"
     }
 ```
 
-**IMPORTANT NOTE**: The Amount must be given with fractional digits.
-The decimal separator is a dot.
-This is different from the Minor Units format in the root of the Payment Request.
+**IMPORTANT NOTE**: The Amount is written from the Minor Units in the root of the Payment Request with exactly two
+fractional digits and a dot as the decimal separator, with no sign, grouping or exponent. For example, `9950` is
+`"99.50"` and `10000` is `"100.00"`; `"100"` or `"99.5"` gives a different digest and fails authentication.
 
 EncryptedPaymentCardholderAuthenticationData should result in the following PaymentCardholderAuthenticationData object.
 
@@ -460,7 +461,7 @@ erDiagram
     Payments {
         string merchantReference "The merchant reference from the root of the payment request"
         string displayName "The merchant display name from the root of the payment request"
-        string amount "The amount from the root of the payment request. IMPORTANT: The amount must be given with fractional digits The decimal separator is a dot!"
+        string amount "The amount from the root of the payment request. IMPORTANT: Exactly two fractional digits with a dot, for example 99.50 for 9950 minor units!"
         string currency "The currency from the root of the payment request"
     }
 ```
@@ -473,7 +474,7 @@ following result
 #### Bash example Payment
 
 ```bash
-echo -n '{"nonce":"550e8400-e29b-41d4-a716-446655440000","id":"merchantReference","payments":[{"paymentId":"merchantReference","amount":"100","currency":"NOK","creditorName":"merchantDisplayName"}]}' \
+echo -n '{"nonce":"550e8400-e29b-41d4-a716-446655440000","id":"merchantReference","payments":[{"paymentId":"merchantReference","amount":"99.50","currency":"NOK","creditorName":"merchantDisplayName"}]}' \
 | sha256sum - \
 | awk '{print $1}' \
 | xxd -r -p \
@@ -485,9 +486,9 @@ echo -n '{"nonce":"550e8400-e29b-41d4-a716-446655440000","id":"merchantReference
 Script explanation: A SHA-256 hash is created from the JSON object. The resulting hash is then converted to binary and
 encoded as a Base64 string. First `tr` is used to remove padding. Then `tr` is used to make the Base64 URL safe.
 
-The script above should produce the following output:
+The script above should produce the following output for a payment of `9950` minor units:
 
-`QomjM9YUvFcj0bd0Xjr39uMTaKzb1D54H_YAbHicy4Q`
+`PhQ8Q_hqsYy87sFrTsLF6C4O5YVeRIUPQXp6kBXv-4c`
 
 You may use this to verify your own implementation.
 
@@ -648,7 +649,7 @@ Follow by
                 "merchantReference",
         List.of(new Payment(
                 "merchantReference",
-                "100.50",
+                "99.50",
                 "NOK",
                 "merchantDisplayName"
 ))).

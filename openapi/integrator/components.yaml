@@ -171,18 +171,7 @@ components:
             Payment id is not displayed to the user.
           example: Gm1rYOxUyzBQ03BLgr_EpEXq5HTwm-K-uUMroUNlRpI=
         amount:
-          description: |
-            The amount given with fractional digits, where fractions must be compliant to the currency definition.
-            Up to 14 significant figures. Negative amounts are signed by minus.
-            The decimal separator is a dot.
-            **Example:**
-            Valid representations for EUR with up to two decimals are:
-              * 1056
-              * 5768.2
-              * -1.50
-              * 5877.78
-          type: string
-          example: "5877.78"
+          $ref: '#/components/schemas/permissionAmount'
         currency:
           type: string
           description: |
@@ -224,9 +213,8 @@ components:
         can't be submitted for another merchant with the same display name. Properties must appear in the order
         listed; checkoutReference is last and omitted when not set. payment.v1 is accepted until a date agreed with
         the wallets.
-        The amount of each payment uses the encoding of permissionAmount, not the looser encodings
-        PaymentBasePermissionV1 allows for payment.v1: exactly two fractional digits and a dot, with no sign, grouping
-        or exponent, for example "299.00".
+        The amount of each payment is encoded as permissionAmount, as for payment.v1: exactly two fractional digits
+        and a dot, with no sign, grouping or exponent, for example "299.00".
         This must satisfy PSD2 RTS Article 4 Authentication code and Article 5 Dynamic Linking.
       allOf:
         - $ref: "#/components/schemas/BasePermission"
@@ -246,12 +234,7 @@ components:
             payments:
               type: array
               items:
-                allOf:
-                  - $ref: "#/components/schemas/PaymentBasePermissionV1"
-                  - type: object
-                    properties:
-                      amount:
-                        $ref: "#/components/schemas/permissionAmount"
+                $ref: "#/components/schemas/PaymentBasePermissionV1"
             merchantAggregatorId:
               $ref: "#/components/schemas/merchantAggregatorId"
             merchantId:
@@ -262,13 +245,13 @@ components:
     permissionAmount:
       type: string
       pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$'
-      example: "299.00"
+      example: "99.50"
       description: >-
-        An amount in a payment.v2 or mandate.v1 permission statement, written from its minor units with exactly two
-        fractional digits and a dot as the decimal separator. No sign, no grouping separators, no exponent and no
-        leading zeros other than a single 0 before the dot. For example, 29900 minor units is "299.00", 100 is "1.00"
-        and 5 is "0.05"; "299", "299.0", "+299.00", "1 056.00", "1,056.00" and "2.99E2" are invalid. EPP rebuilds the
-        digest with this encoding, so any other encoding fails authentication.
+        An amount in a payment.v1, payment.v2 or mandate.v1 permission statement, written from its minor units with
+        exactly two fractional digits and a dot as the decimal separator. No sign, no grouping separators, no exponent
+        and no leading zeros other than a single 0 before the dot. For example, 9950 minor units is "99.50", 29900 is
+        "299.00", 100 is "1.00" and 5 is "0.05"; "99.5", "299", "+299.00", "1 056.00", "1,056.00" and "2.99E2" are
+        invalid. EPP rebuilds the digest with this encoding, so any other encoding fails authentication.
 
     checkoutReference:
       type: string
@@ -306,12 +289,7 @@ components:
               type: array
               maxItems: 1
               items:
-                allOf:
-                  - $ref: "#/components/schemas/PaymentBasePermissionV1"
-                  - type: object
-                    properties:
-                      amount:
-                        $ref: "#/components/schemas/permissionAmount"
+                $ref: "#/components/schemas/PaymentBasePermissionV1"
             mandate:
               $ref: "#/components/schemas/MandateBasePermissionV1"
             merchantTokenId:
