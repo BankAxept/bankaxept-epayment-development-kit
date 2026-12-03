@@ -598,9 +598,12 @@ components:
           minimum: 1
           maximum: 999
           description: >-
-            The total number of approved payments, including a paying customer‑initiated payment. Declined and fully
-            reversed payments do not count; refunded and cancelled payments do. Payments with reason NO_SHOW or
-            DELAYED_CHARGE do not count. Required for INSTALMENT.
+            The maximum total number of approved payments, including a paying customer‑initiated payment. Required for
+            INSTALMENT.
+
+            Included: approved payments, also when later refunded or cancelled.
+
+            Excluded: declined payments, fully reversed payments, and payments with reason NO_SHOW or DELAYED_CHARGE.
         validFrom:
           type: string
           format: date
