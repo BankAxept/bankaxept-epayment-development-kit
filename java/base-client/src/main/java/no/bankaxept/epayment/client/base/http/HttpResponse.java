@@ -26,7 +26,7 @@ public class HttpResponse {
   public RequestStatus requestStatus() {
     if (status.code() == 200) {
       return RequestStatus.Repeated;
-    } else if (status.code() == 201) {
+    } else if (status.code() == 201 || status.code() == 202) {
       return RequestStatus.Accepted;
     } else if (status.code() == 409) {
       return RequestStatus.Conflicted;

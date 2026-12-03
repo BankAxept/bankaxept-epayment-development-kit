@@ -44,6 +44,6 @@ sequenceDiagram
 
     opt Termination
         Integrator ->> ePaymentPlatform: POST /v1/merchant-tokens/{merchantTokenId}/termination.
-        ePaymentPlatform -->> Integrator: 202 Accepted.
+        ePaymentPlatform -->> Integrator: 201 Created.
     end
 ```

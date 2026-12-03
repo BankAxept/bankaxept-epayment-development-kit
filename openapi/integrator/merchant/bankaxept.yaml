@@ -445,7 +445,8 @@ paths:
         Terminates a merchant token and its mandate. Termination is final: merchant‑initiated payments with the merchant
         token are rejected from this moment, and the merchant token cannot be resumed. To charge the cardholder again,
         a new customer‑initiated payment with a new mandate is required, which creates a new merchant token.
-        The cardholder's wallet is notified. Terminating an already terminated merchant token returns 200.
+        The cardholder's wallet is notified. Terminating an already terminated merchant token with a new messageId
+        returns 201 and changes nothing; the parties are not notified again.
         Termination only stops new merchant‑initiated payments. Captures, cancellations, refunds and settlement of
         existing payments work as for any other payment.
       operationId: terminateMerchantToken
@@ -460,13 +461,15 @@ paths:
               $ref: '#/components/schemas/MerchantTokenTerminationRequest'
       responses:
         '200':
-          description: The merchant token is already terminated.
-        '202':
-          description: Termination accepted.
+          $ref: '../components.yaml#/components/responses/200Ok'
+        '201':
+          $ref: '../components.yaml#/components/responses/201Ok'
         '400':
           $ref: '../components.yaml#/components/responses/400Error'
         '404':
           description: Unknown merchant token, or a merchant token of another merchant aggregator.
+        '409':
+          $ref: '../components.yaml#/components/responses/409Error'
         '500':
           $ref: '../components.yaml#/components/responses/500Error'
         '503':
@@ -479,8 +482,10 @@ paths:
       summary: Retry a failed merchant token enrolment
       description: >-
         Retries the enrolment of a merchant token whose status is Failed. The signed mandate and the merchantTokenId
-        are kept, so no new customer‑initiated payment is needed. The result is delivered on the merchant token
-        callback, as for the first enrolment. A Rejected merchant token can't be retried. Idempotent on messageId.
+        are kept, so no new customer‑initiated payment is needed. When the retry is accepted (201), the status is
+        Pending again, and the result is delivered on the merchant token callback, as for the first enrolment. A
+        merchant token whose status is not Failed, for example Rejected, can't be retried (422). Idempotent on
+        messageId.
       operationId: retryMerchantTokenEnrolment
       parameters:
         - $ref: '../components.yaml#/components/parameters/correlationId'
@@ -493,15 +498,17 @@ paths:
               $ref: '#/components/schemas/MerchantTokenEnrolmentRetryRequest'
       responses:
         '200':
-          description: Request already received successfully.
-        '202':
-          description: Retry accepted. The status is Pending again.
+          $ref: '../components.yaml#/components/responses/200Ok'
+        '201':
+          $ref: '../components.yaml#/components/responses/201Ok'
         '400':
           $ref: '../components.yaml#/components/responses/400Error'
         '404':
           description: Unknown merchant token, or a merchant token of another merchant aggregator.
         '409':
-          description: The merchant token's status is not Failed.
+          $ref: '../components.yaml#/components/responses/409Error'
+        '422':
+          $ref: '../components.yaml#/components/responses/422Error'
         '500':
           $ref: '../components.yaml#/components/responses/500Error'
         '503':
