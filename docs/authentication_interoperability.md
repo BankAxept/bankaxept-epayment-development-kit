@@ -610,8 +610,9 @@ The resulting digest is:
 #### Payment with Mandate and Additional Charges Digest
 
 A hotel booking guaranteed with a zero-amount setup: the stay (at most 2 400 NOK) is charged at checkout, a no-show fee
-of at most 1 200 NOK may be charged if the guest doesn't arrive, and delayed charges (for example the minibar) of at
-most 500 NOK in total within 30 days after the stay. The compact JSON input is:
+of at most 1 200 NOK may be charged against the setup if the guest doesn't arrive, and delayed charges (for example the
+minibar) of at most 500 NOK in total may be charged against the checkout payment within 30 days after it. The setup
+supports the no-show fee only, so the stay has a single 500 NOK delayed-charge allowance. The compact JSON input is:
 
 ```json
 {"nonce":"550e8400-e29b-41d4-a716-446655440000","id":"merchantReference","payments":[],"mandate":{"creditorName":"merchantDisplayName","merchantAggregatorId":"aggregator-123","merchantId":"10030005","productName":"Hotel stay 12-14 March 2027","managementUrl":"https://hotel.example/bookings","type":"UNCOF","amount":{"type":"MAXIMUM","value":"2400.00","currency":"NOK"},"maxPayments":1,"validTo":"2027-04-14","additionalCharges":{"noShow":{"maxAmount":"1200.00"},"delayedCharge":{"maxAmount":"500.00","withinDays":30}}}}

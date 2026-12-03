@@ -1001,11 +1001,11 @@ components:
         The limits of NO_SHOW and DELAYED_CHARGE apply per underlying payment: the customer‑initiated payment or
         SCHEDULED payment at the start of the relatedPaymentId chain. For NO_SHOW and DELAYED_CHARGE, relatedPaymentId
         must not be a NO_SHOW or DELAYED_CHARGE payment, and a RESUBMISSION or REAUTHORISATION resolves to the payment
-        it relates to, so a charge never starts a new allowance or time window. withinDays counts from the transaction
-        time of the underlying payment. A RESUBMISSION of a NO_SHOW or DELAYED_CHARGE counts as that charge. Which
-        states of the underlying payment qualify (approved customer‑initiated payment or zero-amount setup, approved
-        SCHEDULED payment) is defined in the mandate's additionalCharges. A declined customer‑initiated payment creates
-        no merchant token, and a reversed one terminates it, so neither can have additional charges.
+        it relates to, so a charge never starts a new allowance or time window. A RESUBMISSION of a NO_SHOW or
+        DELAYED_CHARGE counts as that charge. Which states of the underlying payment qualify, and the deadline for
+        delayed charges and their retries, are defined once, in the mandate's additionalCharges: a zero-amount setup
+        supports NO_SHOW but not DELAYED_CHARGE. A declined customer‑initiated payment creates no merchant token, and
+        a reversed one terminates it, so neither can have additional charges.
         * SCHEDULED - A payment under the mandate, for example the next subscription period or an unscheduled top-up.
         * RESUBMISSION - A new attempt after relatedPaymentId was declined, for example for insufficient funds.
         * DELAYED_CHARGE - An additional charge after relatedPaymentId, for example a hotel minibar after checkout,

@@ -548,7 +548,7 @@ components:
             still pending or fully reversed.
           Do not retry without correcting it.
         * MANDATE_CHARGE_NOT_ALLOWED - A NO_SHOW or DELAYED_CHARGE that the mandate does not declare, or that exceeds
-          its limit or time window. Do not retry.
+          its limit, or a DELAYED_CHARGE (or a retry of one) received after its withinDays window. Do not retry.
         * CHECKOUT_MISMATCH - The mandate is for one checkout, and checkoutReference is missing or differs. Do not
           retry without correcting it.
       enum:

@@ -663,26 +663,32 @@ components:
         time window.
 
         An underlying payment qualifies for additional charges in these states only:
-        * Customer‑initiated payment: approved, either a paying payment (AuthorisationApproved) or a zero-amount
-          setup (SetupApproved). It keeps qualifying after a capture, partial reversal, refund or cancellation. The
-          zero-amount setup is the guarantee case: for example a hotel booking guaranteed without charging the
-          cardholder, where a no-show fee relates to the setup. A declined customer‑initiated payment creates no
-          merchant token, so no additional charge can be made. A reversed (rolled back) customer‑initiated payment
-          terminates the merchant token, so every later merchant‑initiated payment, including additional charges, is
-          rejected with MERCHANT_TOKEN_TERMINATED.
-        * SCHEDULED payment: approved (AuthorisationApproved). It keeps qualifying after a capture, partial reversal,
-          refund or cancellation. A declined SCHEDULED payment qualifies only once a RESUBMISSION of it is approved,
-          and withinDays then counts from the transaction time of the approved RESUBMISSION. A SCHEDULED payment that
-          is pending, declined without an approved RESUBMISSION, rejected by EPP or fully reversed does not qualify.
-          Charges already approved against a payment that is later fully reversed stay counted against its limits.
-        A NO_SHOW or DELAYED_CHARGE whose underlying payment does not qualify is rejected with
+        * Customer‑initiated payment, paying (AuthorisationApproved): qualifies for NO_SHOW and DELAYED_CHARGE. It
+          keeps qualifying after a capture, partial reversal, refund or cancellation.
+        * Customer‑initiated payment, zero-amount setup (SetupApproved): qualifies for NO_SHOW only. This is the
+          guarantee case, for example a hotel booking guaranteed without charging the cardholder, where a no-show fee
+          relates to the setup. A DELAYED_CHARGE can't relate to a zero-amount setup; it relates to the payment the
+          service is charged with, for example the SCHEDULED payment at checkout. The stay therefore has one
+          delayed-charge allowance, not one for the setup and one for the checkout payment.
+        * SCHEDULED payment: approved (AuthorisationApproved), or declined with an approved RESUBMISSION. It keeps
+          qualifying after a capture, partial reversal, refund or cancellation. A SCHEDULED payment that is pending,
+          declined without an approved RESUBMISSION, rejected by EPP or fully reversed does not qualify. Charges
+          already approved against a payment that is later fully reversed stay counted against its limits.
+        A declined customer‑initiated payment creates no merchant token, so no additional charge can be made. A
+        reversed (rolled back) customer‑initiated payment terminates the merchant token, so every later
+        merchant‑initiated payment, including additional charges, is rejected with MERCHANT_TOKEN_TERMINATED.
+        A NO_SHOW or DELAYED_CHARGE whose underlying payment does not qualify for it is rejected with
         MANDATE_RELATED_PAYMENT_INVALID.
+
+        Deadlines: a DELAYED_CHARGE must be received within the window defined in delayedCharge.withinDays. A NO_SHOW
+        has no window of its own; it is limited by the mandate's validity. A retry (RESUBMISSION or REAUTHORISATION) of
+        a NO_SHOW or DELAYED_CHARGE counts as that charge and has the same deadline; a retry never extends it.
       properties:
         noShow:
           type: object
           description: >-
             A fee if the cardholder does not show up, at most one per underlying payment (which may be the
-            customer‑initiated payment).
+            customer‑initiated payment, including a zero-amount setup).
           required:
             - maxAmount
           properties:
@@ -696,7 +702,9 @@ components:
           type: object
           description: >-
             Charges after the underlying payment, for example a hotel minibar after checkout. Their sum per
-            underlying payment is at most maxAmount, and each must come within withinDays of the underlying payment.
+            underlying payment is at most maxAmount, and each must be received within the withinDays window. The
+            underlying payment is a paying customer‑initiated payment or a SCHEDULED payment, never a zero-amount
+            setup.
           required:
             - maxAmount
             - withinDays
@@ -711,7 +719,16 @@ components:
               type: integer
               minimum: 1
               maximum: 90
-              description: The number of days after the underlying payment's transaction time (Europe/Oslo dates).
+              description: >-
+                The authoritative deadline for delayed charges and their retries. The window starts at the transaction
+                time of the anchor: the approved underlying payment, or, for a SCHEDULED payment that was declined,
+                its approved RESUBMISSION. It ends at the end of the day (Europe/Oslo) that is withinDays calendar days
+                after the anchor's date in Europe/Oslo, so DST changes don't move it. A DELAYED_CHARGE, and any
+                RESUBMISSION or REAUTHORISATION of one, is accepted only if EPP receives it before the window ends;
+                the transactionTime of the charge is not used, and a retry never extends the window. Otherwise it is
+                rejected with MANDATE_CHARGE_NOT_ALLOWED. For example, with withinDays 30 and an anchor at
+                2027-03-14T11:00 Europe/Oslo, the window ends at the end of 2027-04-13 Europe/Oslo
+                (2027-04-13T22:00:00Z).
               example: 30
 
     MandateAmount:
