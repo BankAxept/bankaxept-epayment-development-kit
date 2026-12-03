@@ -216,10 +216,11 @@ your payments.
    later, for example after a free trial.
 2. When the payment is approved, the payment callback contains a `merchantTokenId`, and EPP starts the enrolment of a
    merchant token: a payment token bound to the merchant aggregator, which any of its merchants can charge.
-3. When the merchant token is enrolled, EPP tells the merchant on `/v1/merchant-tokens` that it is active, and notifies
-   the cardholder's wallet. The merchant never receives the token's card data. Delivery order between the payment
-   callback and the merchant token callback is not guaranteed. If the callback is missing, the merchant can read the
-   status with `GET /v1/merchant-tokens/{merchantTokenId}`.
+3. When the merchant token is enrolled, EPP tells the merchant on the merchant callback `/v1/merchant-tokens` that it
+   is active, and notifies the cardholder's wallet (`/v1/wallet/merchant-tokens`) or token requestor
+   (`/v1/token-requestor/merchant-tokens`). The merchant never receives the token's card data. Delivery order between
+   the payment callback and the merchant token callback is not guaranteed. If the callback is missing, the merchant
+   can read the status with `GET /v1/merchant-tokens/{merchantTokenId}`.
    - `Rejected` is final; a new customer‑initiated payment is needed.
    - `Failed` is transient; retry with `POST /v1/merchant-tokens/{merchantTokenId}/enrolment`.
 4. The merchant sends merchant‑initiated payments to `/v1/recurring/payments` with the `merchantTokenId`. Each payment

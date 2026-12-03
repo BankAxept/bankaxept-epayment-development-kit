@@ -86,7 +86,7 @@ paths:
           $ref: '../components.yaml#/components/responses/500Error'
         '503':
           $ref: '../components.yaml#/components/responses/503Error'
-  /v1/merchant-tokens:
+  /v1/token-requestor/merchant-tokens:
     description: Merchant token notification. A merchant token was created from one of the token requestor's payment tokens.
     post:
       operationId: addMerchantToken
@@ -121,7 +121,7 @@ paths:
           $ref: '../components.yaml#/components/responses/500Error'
         '503':
           $ref: '../components.yaml#/components/responses/503Error'
-  /v1/merchant-tokens/terminations:
+  /v1/token-requestor/merchant-tokens/terminations:
     description: >-
       Merchant token termination notification. Sent when the merchant or the issuer terminated the merchant token. It is
       not sent when the token requestor terminated it. Termination is final.
@@ -150,7 +150,7 @@ paths:
           $ref: '../components.yaml#/components/responses/500Error'
         '503':
           $ref: '../components.yaml#/components/responses/503Error'
-  /v1/merchant-tokens/suspensions:
+  /v1/token-requestor/merchant-tokens/suspensions:
     description: Merchant token suspension notification
     post:
       operationId: suspendMerchantToken
@@ -177,7 +177,7 @@ paths:
           $ref: '../components.yaml#/components/responses/500Error'
         '503':
           $ref: '../components.yaml#/components/responses/503Error'
-  /v1/merchant-tokens/payments:
+  /v1/token-requestor/merchant-tokens/payments:
     description: >-
       Merchant‑initiated payment notification (opt-in). Sent for each authorisation, decline, rejection, capture,
       cancellation and refund of a merchant‑initiated payment with one of the token requestor's merchant tokens, if
@@ -207,7 +207,7 @@ paths:
           $ref: '../components.yaml#/components/responses/500Error'
         '503':
           $ref: '../components.yaml#/components/responses/503Error'
-  /v1/merchant-tokens/updates:
+  /v1/token-requestor/merchant-tokens/updates:
     description: >-
       Merchant token update notification. The merchant token changed but stays usable: the card was replaced, the
       expiry date was extended, or the cardholder signed a new mandate (MANDATE_CHANGED).
@@ -236,7 +236,7 @@ paths:
           $ref: '../components.yaml#/components/responses/500Error'
         '503':
           $ref: '../components.yaml#/components/responses/503Error'
-  /v1/merchant-tokens/resumptions:
+  /v1/token-requestor/merchant-tokens/resumptions:
     description: Merchant token resumption notification
     post:
       operationId: resumeMerchantToken
