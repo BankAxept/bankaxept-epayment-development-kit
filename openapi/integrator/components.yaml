@@ -56,6 +56,30 @@ components:
         When they are set, EPP builds the permission statement digest from them, and the payment request must have the
         same values; a mismatch rejects the request as invalid. When they are not set, EPP builds the digest from the
         payment request, as before.
+
+        The copy may only contain values that the permission type in the PermissionGrant signs; anything else is
+        rejected as invalid:
+        * payment.v1: none of merchantAggregatorId, merchantId, mandate, merchantTokenId and checkoutReference.
+        * payment.v2: no mandate and no merchantTokenId. A checkout reference is only allowed as the top-level
+          checkoutReference.
+        * mandate.v1: no top-level checkoutReference. A checkout reference is only allowed as mandate.checkoutReference.
+      anyOf:
+        - title: payment.v1
+          not:
+            anyOf:
+              - required: [ merchantAggregatorId ]
+              - required: [ merchantId ]
+              - required: [ mandate ]
+              - required: [ merchantTokenId ]
+              - required: [ checkoutReference ]
+        - title: payment.v2
+          not:
+            anyOf:
+              - required: [ mandate ]
+              - required: [ merchantTokenId ]
+        - title: mandate.v1
+          not:
+            required: [ checkoutReference ]
       required:
         - iss
         - iat
@@ -598,12 +622,9 @@ components:
           minimum: 1
           maximum: 999
           description: >-
-            The maximum total number of approved payments, including a paying customer‑initiated payment. Required for
-            INSTALMENT.
-
-            Included: approved payments, also when later refunded or cancelled.
-
-            Excluded: declined payments, fully reversed payments, and payments with reason NO_SHOW or DELAYED_CHARGE.
+            The total number of approved payments, including a paying customer‑initiated payment. Declined and fully
+            reversed payments do not count; refunded and cancelled payments do. Payments with reason NO_SHOW or
+            DELAYED_CHARGE do not count. Required for INSTALMENT.
         validFrom:
           type: string
           format: date

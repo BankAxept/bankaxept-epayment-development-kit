@@ -139,7 +139,10 @@ wallet should put the values the cardholder signed into `PaymentCardholderAuthen
 request matches them, so a request that differs from what the cardholder signed is rejected as invalid instead of
 failing the authentication. The same applies to `payment.v2`, where `mandate` and `merchantTokenId` are not used, and to
 `payment.v1`, where `merchantAggregatorId`, `merchantId`, `mandate`, `merchantTokenId` and `checkoutReference` are not
-used.
+used. The copy must not contain a value the permission type doesn't sign, and EPP rejects it as invalid if it does:
+`payment.v1` allows no checkout reference, `payment.v2` allows only the top-level `checkoutReference`, and
+`mandate.v1` allows only `mandate.checkoutReference`. The same rules apply to `PaymentData` in the wallet's payment
+request.
 
 The wallet needs `merchantAggregatorId`, `merchantId` and any `checkoutReference` before the cardholder signs
 `payment.v2` or `mandate.v1`. The party that starts the wallet payment (the payment service provider or the merchant)
