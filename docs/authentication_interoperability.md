@@ -46,9 +46,143 @@ The Merchant Name is part of the information exchange as seen in our
 >
 > creditorName: Merchant display name. Set by Wallet.
 >
-> amount: Set by Wallet.
+> amount: Set by Wallet. Written from the minor units of the payment request with exactly two fractional digits and a
+> dot, with no sign, grouping or exponent: `9950` is `"99.50"` and `10000` is `"100.00"`.
 >
 > currency: Set by Wallet.
+
+#### For Payment, version 2 (`payment.v2`)
+
+`payment.v2` replaces `payment.v1` for one-off payments. `payment.v1` is accepted until a date agreed with the wallets.
+
+> **Availability:** EPP accepts `payment.v2` and `mandate.v1` only from the date BankAxept announces support for them in
+> an environment. Until then, wallets must sign `payment.v1`, must not send `merchantId`, `checkoutReference`,
+> `mandate` or `merchantTokenId` in `PaymentData`, and merchants must not send `checkoutReference` in payment
+> requests. A `payment.v2` or `mandate.v1` signature sent before that date fails authentication.
+
+`payment.v1` covers the amount, the currency, the merchant's display name and the merchant's reference. It does not
+say which merchant receives the money: two merchants with the same display name look the same, and a signed
+`payment.v1` could be submitted by another merchant aggregator or for another merchant. It also says nothing about
+what is bought. `payment.v2` adds:
+
+- `merchantAggregatorId` and `merchantId`: the merchant aggregator and merchant that receive the payment. EPP checks
+  them against the payment request, so the signature is only valid for that merchant.
+- `checkoutReference` (optional): the reference to the merchant's checkout (see
+  [Checkout reference](#checkout-reference)), so the cardholder's signature covers the order and not only the amount.
+
+The `payment.v2` permission statement contains these properties in order:
+
+1. `nonce`, `id` and `payments`: as for `payment.v1`. `payments` has exactly one entry, the payment of the request.
+2. `merchantAggregatorId`: from the payment request.
+3. `merchantId`: from the payment request.
+4. `checkoutReference`: Omitted when not set.
+
+`creditorName` in the payment entry is the full `merchantDisplayName` of the payment request, exactly as sent. For a
+super merchant, that includes the super merchant identifier: the wallet signs `Wallet*Shop`, not only `Shop`. Signing
+only part of the value gives a different digest, and the payment fails authentication. The same applies to
+`creditorName` in `mandate.v1`.
+
+#### For Payment with Mandate (merchant tokens)
+
+A customer‑initiated payment on `/v1/recurring/agreements` grants the merchant a mandate for future
+merchant‑initiated payments. The cardholder must approve the mandate together with the payment, so the permission
+type is `mandate.v1` instead of `payment.v1`. The wallet must show the mandate (merchant, product, type, amount
+limit, frequency, number of payments, start and end date, the management link, and any additional charges) to the
+cardholder before authentication. For additional charges, the wallet must show each charge the cardholder agrees to:
+the no-show fee and its maximum amount, and delayed charges with their maximum total and the number of days after the
+related payment they can be charged within. The wallet must also tell the cardholder that later payments under the
+mandate can be charged by any merchant of the merchant aggregator. A paying first payment is shown separately from the
+recurring amount, for example "499 kr now, then 299 kr per month".
+
+The `mandate.v1` permission statement contains these properties in order:
+
+1. `nonce`: Must match the nonce in the `PermissionGrant` object.
+2. `id`: The `merchantReference` of the request.
+3. `payments`: The payment, in the same format as for `payment.v1`. Empty (`[]`) for a zero-amount setup.
+4. `mandate`, with these properties in order:
+    1. `creditorName`: The `merchantDisplayName` of the customer‑initiated payment request, exactly equal (same
+       characters, case and whitespace), and the same value as `creditorName` in `payments`. Any difference gives a
+       different digest, and the request fails authentication. It is signed for information only, to show the
+       cardholder who they sign up with: a merchant's display name can change, so later merchant‑initiated payments
+       are not checked against it.
+    2. `merchantAggregatorId`: The merchant aggregator the cardholder signs up with. It binds the signature to the
+       merchant aggregator.
+    3. `merchantId`: The merchant of the payment. Later merchant‑initiated payments can come from any merchant of the
+       merchant aggregator.
+    4. `productName`: What the cardholder signs up for.
+    5. `productDescription`: Omitted when not set.
+    6. `managementUrl`: Where the cardholder can manage and cancel the agreement. Omitted when not set.
+    7. `type`: `UNCOF`, `SUBSCRIPTION` or `INSTALMENT`.
+    8. `amount`: `type` (`FIXED`, `MAXIMUM` or `VARIABLE`), `value` (omitted for `VARIABLE`) and `currency`, in that
+       order. `value` uses the same format as the payment amount: exactly two fractional digits with a dot.
+    9. `frequency`: `unit`, `count` and `maxPaymentsPerPeriod`, in that order. Omitted when the request has no
+       frequency. `maxPaymentsPerPeriod` is always included when frequency is set (default 1).
+    10. `maxPayments`: Omitted when not set.
+    11. `validFrom`: `yyyy-MM-dd`. Omitted when not set; the mandate is then valid from the payment.
+    12. `validTo`: `yyyy-MM-dd`. Omitted when not set.
+    13. `additionalCharges`: The no-show and delayed charges the cardholder agrees to. `noShow` (`maxAmount`) and
+        `delayedCharge` (`maxAmount`, `withinDays`), in that order, each omitted when not set. Amounts use the same
+        format as the payment amount. Omitted when not set.
+    14. `checkoutReference`: The reference to the checkout the mandate is set up for (see
+        [Checkout reference](#checkout-reference)). Omitted when not set.
+5. `merchantTokenId`: The merchant token whose mandate or card the cardholder changes. Set only when the request
+   changes an existing merchant token; omitted when the request creates a new merchant token. EPP rejects a request
+   whose `merchantTokenId` differs from the signed one, so a signature for one merchant token can't change another.
+
+Properties that are not set are omitted, never written as `null`.
+
+In every payment permission statement (`payment.v1`, `payment.v2` and `mandate.v1`), every amount (the payment
+amount, and in `mandate.v1` also `mandate.amount.value` and the `additionalCharges` amounts) is written from its minor
+units with exactly two fractional digits and a dot, with no sign, grouping or exponent: `29900` is `"299.00"`, `9950`
+is `"99.50"`, `100` is `"1.00"` and `5` is `"0.05"`. EPP rebuilds the digest this way, so `"299"` or `"299.0"` gives a
+different digest and fails. The examples below include whole amounts (`"299.00"`, `"2400.00"`).
+
+When another party submits the payment for the wallet (passthrough, for example a payment service provider), the
+wallet should put the values the cardholder signed into `PaymentCardholderAuthenticationData` before encrypting it:
+`merchantReference`, `merchantDisplayName`, `merchantAggregatorId`, `merchantId`, `amount`, `mandate`,
+`merchantTokenId` and `checkoutReference`. EPP then builds the digest from these values and checks that the payment
+request matches them, so a request that differs from what the cardholder signed is rejected as invalid instead of
+failing the authentication. The same applies to `payment.v2`, where `mandate` and `merchantTokenId` are not used, and to
+`payment.v1`, where `merchantAggregatorId`, `merchantId`, `mandate`, `merchantTokenId` and `checkoutReference` are not
+used. The copy must not contain a value the permission type doesn't sign, and EPP rejects it as invalid if it does:
+`payment.v1` allows no checkout reference, `payment.v2` allows only the top-level `checkoutReference`, and
+`mandate.v1` allows only `mandate.checkoutReference`. The same rules apply to `PaymentData` in the wallet's payment
+request.
+
+The wallet needs `merchantAggregatorId`, `merchantId` and any `checkoutReference` before the cardholder signs
+`payment.v2` or `mandate.v1`. The party that starts the wallet payment (the payment service provider or the merchant)
+must supply them, and they must equal the values in the payment request EPP later receives.
+
+These values are a copy, not a signature: the authentication provider signs only the digest in the `PermissionGrant`,
+and EPP accepts the copy only when the digest rebuilt from it matches.
+
+The `permissionId` of this permission grant is the authentication reference of the customer‑initiated payment. It is
+used on every later merchant‑initiated payment with the merchant token. Each `permissionId` can only be used once.
+
+When the request changes the mandate of an existing merchant token (`merchantTokenId` is set), the cardholder signs a
+new `mandate.v1` with the new terms, in the same format, with `merchantTokenId` as its last property. Its
+`permissionId` is used on later merchant‑initiated payments.
+
+#### Checkout reference
+
+A `checkoutReference` binds what the cardholder approves, and what the merchant later charges, to the merchant's
+checkout (the order). Any party with the checkout can compute it, and the wallet can compute it from the properties it
+shows the cardholder without seeing the rest. EPP never sees the checkout; it compares references and keeps them as
+evidence. The merchant keeps the checkout and its salts.
+
+1. The merchant describes the checkout as a JSON object. Its properties are up to the merchant, for example
+   `merchantAggregatorId`, `merchantId`, `orderId`, `items` and `total`.
+2. Each top-level property becomes a disclosure: the JSON array `[salt, name, value]`, where `salt` is a random value
+   of at least 128 bits, base64url-encoded without padding.
+3. The digest of a disclosure is the SHA-256 of its UTF-8 bytes, canonicalised with the JSON Canonicalization Scheme
+   (RFC 8785), base64url-encoded without padding.
+4. The `checkoutReference` is the SHA-256 of the canonicalised JSON array of all disclosure digests, sorted in
+   ascending order, base64url-encoded without padding (43 characters).
+5. The merchant gives the wallet the disclosures it should show to the cardholder and the digests of the others. The
+   wallet computes the reference, shows the disclosed properties, and the cardholder signs the reference in
+   `payment.v2` or `mandate.v1`.
+6. On a merchant‑initiated payment, the merchant puts the reference of the checkout it charges for in the signed
+   payment. For a mandate that allows one payment, it must equal the reference the cardholder signed.
 
 #### Authentication field guidelines.
 
@@ -257,14 +391,14 @@ erDiagram
     Payments {
         string merchantReference "The merchant reference from the root of the payment request"
         string displayName "The merchant display name from the root of the payment request"
-        string amount "The amount from the root of the payment request. IMPORTANT: The amount must be given with fractional digits The decimal separator is a dot!"
+        string amount "The amount from the root of the payment request. IMPORTANT: Exactly two fractional digits with a dot, for example 99.50 for 9950 minor units!"
         string currency "The currency from the root of the payment request"
     }
 ```
 
-**IMPORTANT NOTE**: The Amount must be given with fractional digits.
-The decimal separator is a dot.
-This is different from the Minor Units format in the root of the Payment Request.
+**IMPORTANT NOTE**: The Amount is written from the Minor Units in the root of the Payment Request with exactly two
+fractional digits and a dot as the decimal separator, with no sign, grouping or exponent. For example, `9950` is
+`"99.50"` and `10000` is `"100.00"`; `"100"` or `"99.5"` gives a different digest and fails authentication.
 
 EncryptedPaymentCardholderAuthenticationData should result in the following PaymentCardholderAuthenticationData object.
 
@@ -339,7 +473,7 @@ erDiagram
     Payments {
         string merchantReference "The merchant reference from the root of the payment request"
         string displayName "The merchant display name from the root of the payment request"
-        string amount "The amount from the root of the payment request. IMPORTANT: The amount must be given with fractional digits The decimal separator is a dot!"
+        string amount "The amount from the root of the payment request. IMPORTANT: Exactly two fractional digits with a dot, for example 99.50 for 9950 minor units!"
         string currency "The currency from the root of the payment request"
     }
 ```
@@ -352,7 +486,7 @@ following result
 #### Bash example Payment
 
 ```bash
-echo -n '{"nonce":"550e8400-e29b-41d4-a716-446655440000","id":"merchantReference","payments":[{"paymentId":"merchantReference","amount":"100","currency":"NOK","creditorName":"merchantDisplayName"}]}' \
+echo -n '{"nonce":"550e8400-e29b-41d4-a716-446655440000","id":"merchantReference","payments":[{"paymentId":"merchantReference","amount":"99.50","currency":"NOK","creditorName":"merchantDisplayName"}]}' \
 | sha256sum - \
 | awk '{print $1}' \
 | xxd -r -p \
@@ -364,9 +498,9 @@ echo -n '{"nonce":"550e8400-e29b-41d4-a716-446655440000","id":"merchantReference
 Script explanation: A SHA-256 hash is created from the JSON object. The resulting hash is then converted to binary and
 encoded as a Base64 string. First `tr` is used to remove padding. Then `tr` is used to make the Base64 URL safe.
 
-The script above should produce the following output:
+The script above should produce the following output for a payment of `9950` minor units:
 
-`QomjM9YUvFcj0bd0Xjr39uMTaKzb1D54H_YAbHicy4Q`
+`PhQ8Q_hqsYy87sFrTsLF6C4O5YVeRIUPQXp6kBXv-4c`
 
 You may use this to verify your own implementation.
 
@@ -381,6 +515,117 @@ The compact JSON input for `approveAccount.v1` is:
 The resulting digest is:
 
 `-PAwASn3A47p15X48mrqBL-pWdcKtktj8bqTYCW0yn4`
+
+#### Payment with Mandate Digest
+
+The compact JSON input for a `mandate.v1` subscription of 299 NOK per month is:
+
+```json
+{"nonce":"550e8400-e29b-41d4-a716-446655440000","id":"merchantReference","payments":[{"paymentId":"merchantReference","amount":"299.00","currency":"NOK","creditorName":"merchantDisplayName"}],"mandate":{"creditorName":"merchantDisplayName","merchantAggregatorId":"aggregator-123","merchantId":"10030005","productName":"Streaming Premium","managementUrl":"https://merchant.example/account/subscription","type":"SUBSCRIPTION","amount":{"type":"FIXED","value":"299.00","currency":"NOK"},"frequency":{"unit":"MONTH","count":1,"maxPaymentsPerPeriod":1}}}
+```
+
+The resulting digest is:
+
+`1rTA3g7tr2y54DqcdQ6e1yE6heL0rDPmMc-wHM2guxY`
+
+The compact JSON input for a `mandate.v1` zero-amount setup with no amount limit, starting on 1 March 2027, is:
+
+```json
+{"nonce":"550e8400-e29b-41d4-a716-446655440000","id":"merchantReference","payments":[],"mandate":{"creditorName":"merchantDisplayName","merchantAggregatorId":"aggregator-123","merchantId":"10030005","productName":"Top-up","type":"UNCOF","amount":{"type":"VARIABLE","currency":"NOK"},"validFrom":"2027-03-01"}}
+```
+
+The resulting digest is:
+
+`fN8APe3nq9FRT_x9jWncxh1VoRuhDtPKOrLIntHPvOs`
+
+The compact JSON input for a `mandate.v1` that changes the subscription of an existing merchant token to 349 NOK per
+month is:
+
+```json
+{"nonce":"550e8400-e29b-41d4-a716-446655440000","id":"merchantReference","payments":[{"paymentId":"merchantReference","amount":"349.00","currency":"NOK","creditorName":"merchantDisplayName"}],"mandate":{"creditorName":"merchantDisplayName","merchantAggregatorId":"aggregator-123","merchantId":"10030005","productName":"Streaming Premium","managementUrl":"https://merchant.example/account/subscription","type":"SUBSCRIPTION","amount":{"type":"FIXED","value":"349.00","currency":"NOK"},"frequency":{"unit":"MONTH","count":1,"maxPaymentsPerPeriod":1}},"merchantTokenId":"0c4f8e2a-7d3b-4a9e-b1c6-5e2f9a8d7b43"}
+```
+
+The resulting digest is:
+
+`QcOpcBV-7Js_zvOcaP2hV3I9bnBodHeCpdCrzhSmy8c`
+
+#### Checkout Reference Example
+
+Checkout:
+
+```json
+{"merchantAggregatorId":"aggregator-123","merchantId":"10030005","orderId":"AAX9913435","items":[{"name":"Streaming Premium","quantity":1,"amount":"299.00"}],"total":{"amount":"299.00","currency":"NOK"}}
+```
+
+Disclosures (canonicalised) and their digests:
+
+| Property | Disclosure | Digest |
+|---|---|---|
+| `merchantAggregatorId` | `["2GLC42sKQveCfGfryNRN9w","merchantAggregatorId","aggregator-123"]` | `Tlw8t9YRe0dN81bbEMgk0oST1uQ-JMd_sJhHMFQOgXA` |
+| `merchantId` | `["eluV5Og3gSNII8EYnsxA_A","merchantId","10030005"]` | `E_Ixad82F02zANO881AkxeEQrKrbauYBOCRbgY2TAo4` |
+| `orderId` | `["6Ij7tM-a5iVPGboS5tmvVA","orderId","AAX9913435"]` | `LlMsmR0XSoxrulC6Nf3vh-dpgp5gIOqA4HWwIRDDEAc` |
+| `items` | `["eI8ZWm9QnKPpNPeNenHdhQ","items",[{"amount":"299.00","name":"Streaming Premium","quantity":1}]]` | `0yIfXrQgR5FbhBErN9ffO5Yfg0wRpSpfabbtxroMNns` |
+| `total` | `["Qg_O64zqAxe412a108iroA","total",{"amount":"299.00","currency":"NOK"}]` | `xtf_zfIhpyXf9uYKCrP48H54pQhqppv0yrt2fh4WRAQ` |
+
+Sorted digests:
+
+```json
+["0yIfXrQgR5FbhBErN9ffO5Yfg0wRpSpfabbtxroMNns","E_Ixad82F02zANO881AkxeEQrKrbauYBOCRbgY2TAo4","LlMsmR0XSoxrulC6Nf3vh-dpgp5gIOqA4HWwIRDDEAc","Tlw8t9YRe0dN81bbEMgk0oST1uQ-JMd_sJhHMFQOgXA","xtf_zfIhpyXf9uYKCrP48H54pQhqppv0yrt2fh4WRAQ"]
+```
+
+The resulting `checkoutReference` is:
+
+`b8gVVZOc4kMlD1hU1lMjQZK45avvx3uHuKhaYrXZHSo`
+
+A wallet that only shows `total` and `merchantId` gets those two disclosures and the other three digests, and computes
+the same reference.
+
+#### Payment Version 2 Digest
+
+The compact JSON input for a `payment.v2` without a checkout reference is:
+
+```json
+{"nonce":"550e8400-e29b-41d4-a716-446655440000","id":"merchantReference","payments":[{"paymentId":"merchantReference","amount":"299.00","currency":"NOK","creditorName":"merchantDisplayName"}],"merchantAggregatorId":"aggregator-123","merchantId":"10030005"}
+```
+
+The resulting digest is:
+
+`PddW6GqA1RptfW48CVFjjdp09yy2EKbfL_Uz-VpjJzI`
+
+The compact JSON input for a `payment.v2` with the checkout reference above is:
+
+```json
+{"nonce":"550e8400-e29b-41d4-a716-446655440000","id":"merchantReference","payments":[{"paymentId":"merchantReference","amount":"299.00","currency":"NOK","creditorName":"merchantDisplayName"}],"merchantAggregatorId":"aggregator-123","merchantId":"10030005","checkoutReference":"b8gVVZOc4kMlD1hU1lMjQZK45avvx3uHuKhaYrXZHSo"}
+```
+
+The resulting digest is:
+
+`kjxsxC9q9uWDIQ_FLDlUtNgc-fjp1kB2NvaeBfcSFQI`
+
+The compact JSON input for a `mandate.v1` deferred payment (one payment on 1 March 2027) bound to the same checkout is:
+
+```json
+{"nonce":"550e8400-e29b-41d4-a716-446655440000","id":"merchantReference","payments":[],"mandate":{"creditorName":"merchantDisplayName","merchantAggregatorId":"aggregator-123","merchantId":"10030005","productName":"Streaming Premium","managementUrl":"https://merchant.example/account/orders","type":"INSTALMENT","amount":{"type":"FIXED","value":"299.00","currency":"NOK"},"frequency":{"unit":"MONTH","count":1,"maxPaymentsPerPeriod":1},"maxPayments":1,"validFrom":"2027-03-01","checkoutReference":"b8gVVZOc4kMlD1hU1lMjQZK45avvx3uHuKhaYrXZHSo"}}
+```
+
+The resulting digest is:
+
+`h2ILaI9is_orhHgQcToJT_7m6zmFbg93YU37y3vZCww`
+
+#### Payment with Mandate and Additional Charges Digest
+
+A hotel booking guaranteed with a zero-amount setup: the stay (at most 2 400 NOK) is charged at checkout, a no-show fee
+of at most 1 200 NOK may be charged against the setup if the guest doesn't arrive, and delayed charges (for example the
+minibar) of at most 500 NOK in total may be charged against the checkout payment within 30 days after it. The setup
+supports the no-show fee only, so the stay has a single 500 NOK delayed-charge allowance. The compact JSON input is:
+
+```json
+{"nonce":"550e8400-e29b-41d4-a716-446655440000","id":"merchantReference","payments":[],"mandate":{"creditorName":"merchantDisplayName","merchantAggregatorId":"aggregator-123","merchantId":"10030005","productName":"Hotel stay 12-14 March 2027","managementUrl":"https://hotel.example/bookings","type":"UNCOF","amount":{"type":"MAXIMUM","value":"2400.00","currency":"NOK"},"maxPayments":1,"validTo":"2027-04-14","additionalCharges":{"noShow":{"maxAmount":"1200.00"},"delayedCharge":{"maxAmount":"500.00","withinDays":30}}}}
+```
+
+The resulting digest is:
+
+`hqub56GTazk3pMLy0mLosidEsDBebyMWqSFinicaf6A`
 
 #### Java example for Payment
 
@@ -417,7 +662,7 @@ Follow by
                 "merchantReference",
         List.of(new Payment(
                 "merchantReference",
-                "100.50",
+                "99.50",
                 "NOK",
                 "merchantDisplayName"
 ))).

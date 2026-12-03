@@ -23,6 +23,13 @@ tags:
       **PILOT/DEVELOPMENT**
 
       Recurring payment operations are currently in pilot phase. These endpoints may change and should be used for testing purposes only.
+  - name: Merchant Tokens
+    description: |
+      Operations related to merchant tokens used for merchant‑initiated payments
+
+      **PILOT/DEVELOPMENT**
+
+      Merchant token operations are currently in pilot phase. These endpoints may change and should be used for testing purposes only.
 
 servers:
   - url: https://api.epp-stoetest.cloud/merchant
@@ -274,10 +281,14 @@ paths:
         - Recurring Agreement
       summary: Request a new recurring agreement
       description: >-
-        Creates a recurring agreement initiated by a customer‑initiated payment. When the authorization is approved,
-        the IDs of both the recurring agreement and the proof of payment are returned with unique references
-        (agreementId and paymentId). The result of the agreement processing will be returned asynchronously as 
-        described in the Getting Started Guide.
+        Creates a customer‑initiated payment (CIT) with a mandate for future merchant‑initiated payments. The cardholder
+        signs the mandate together with the payment (permission statement mandate.v1). When the preauthorisation or
+        authorisation is approved, the payment result is returned with a unique paymentId and a merchantTokenId, and
+        the enrolment of a merchant token is started. When the merchant token is enrolled, it is delivered
+        asynchronously to the merchant (see the merchant token callback). The merchant token is used for subsequent
+        merchant‑initiated payments within the limits of the mandate, until it is terminated.
+        An amount of 0 is a zero-amount setup: it establishes the mandate and the merchant token without charging the
+        cardholder. A zero-amount setup cannot be captured, cancelled or refunded, and automaticCapture must be false.
       operationId: requestPaymentAgreement
       parameters:
         - $ref: '../components.yaml#/components/parameters/correlationId'
@@ -311,7 +322,9 @@ paths:
       summary: Rollback a recurring recurring agreement request
       operationId: rollbackPaymentAgreement
       description: >-
-        Rollback an ongoing recurring agreement request.
+        Rollback an ongoing payment agreement request. If the customer‑initiated payment was already approved, the
+        rollback also terminates its merchant token (initiator MERCHANT), and the mandate can no longer be used. To keep
+        the merchant token, cancel the payment instead of rolling it back.
       parameters:
         - $ref: '../components.yaml#/components/parameters/correlationId'
         - $ref: '../components.yaml#/components/parameters/messageId'
@@ -331,17 +344,121 @@ paths:
         '503':
           $ref: '../components.yaml#/components/responses/503Error'
 
-  /v1/recurring/agreements/{agreementId}/termination:
-    post:
+  /v1/merchant-tokens:
+    get:
       tags:
-        - Recurring Agreement
-      summary: Terminate a recurring agreement
+        - Merchant Tokens
+      summary: List a merchant aggregator's merchant tokens
       description: >-
-        Terminate a recurring agreement.
-      operationId: terminateAgreement
+        Lists the merchant tokens of the calling merchant aggregator, optionally only those created by one of its
+        merchants (merchantId). An integrator that takes over a merchant aggregator's credentials
+        can list and use all its merchant tokens, and recovers each merchant token's current mandate from the list.
+        Results are ordered by merchantTokenId; use after to get the next page.
+      operationId: listMerchantTokens
       parameters:
         - $ref: '../components.yaml#/components/parameters/correlationId'
-        - $ref: '../components.yaml#/components/parameters/agreementId'
+        - name: merchantAggregatorId
+          in: query
+          required: true
+          schema:
+            $ref: '../components.yaml#/components/schemas/merchantAggregatorId'
+        - name: merchantId
+          in: query
+          required: false
+          description: Only merchant tokens created by this merchant.
+          schema:
+            $ref: '../components.yaml#/components/schemas/merchantId'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/MerchantTokenState'
+        - name: after
+          in: query
+          required: false
+          description: Return merchant tokens after this merchantTokenId.
+          schema:
+            $ref: '../components.yaml#/components/schemas/merchantTokenId'
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 100
+      responses:
+        '200':
+          description: A page of merchant tokens.
+          content:
+            application/json;charset=UTF-8:
+              schema:
+                $ref: '#/components/schemas/MerchantTokenList'
+        '400':
+          $ref: '../components.yaml#/components/responses/400Error'
+        '500':
+          $ref: '../components.yaml#/components/responses/500Error'
+        '503':
+          $ref: '../components.yaml#/components/responses/503Error'
+
+  /v1/merchant-tokens/{merchantTokenId}:
+    get:
+      tags:
+        - Merchant Tokens
+      summary: Get the status of a merchant token
+      description: >-
+        Returns the current status and the current mandate of a merchant token. Callbacks are the primary channel; use
+        this to recover from a lost or delayed merchant token notification, including a mandate change. While the
+        status is Pending, poll with backoff. The response contains no card data. An unknown merchant token and a
+        merchant token of another merchant aggregator both return 404.
+      operationId: getMerchantToken
+      parameters:
+        - $ref: '../components.yaml#/components/parameters/correlationId'
+        - $ref: '../components.yaml#/components/parameters/merchantTokenId'
+        - name: merchantAggregatorId
+          in: query
+          required: true
+          schema:
+            $ref: '../components.yaml#/components/schemas/merchantAggregatorId'
+      responses:
+        '200':
+          description: The merchant token.
+          content:
+            application/json;charset=UTF-8:
+              schema:
+                $ref: '#/components/schemas/MerchantTokenDetails'
+        '400':
+          $ref: '../components.yaml#/components/responses/400Error'
+        '404':
+          description: Unknown merchant token.
+        '500':
+          $ref: '../components.yaml#/components/responses/500Error'
+        '503':
+          $ref: '../components.yaml#/components/responses/503Error'
+
+  /v1/merchant-tokens/{merchantTokenId}/termination:
+    post:
+      tags:
+        - Merchant Tokens
+      summary: Terminate a merchant token
+      description: >-
+        Terminates a merchant token and its mandate. Termination is final: merchant‑initiated payments with the merchant
+        token are rejected from this moment, and the merchant token cannot be resumed. To charge the cardholder again,
+        a new customer‑initiated payment with a new mandate is required, which creates a new merchant token.
+        The cardholder's wallet is notified. Terminating an already terminated merchant token with a new messageId
+        returns 201 and changes nothing; the parties are not notified again.
+        Termination only stops new merchant‑initiated payments. Captures, cancellations, refunds and settlement of
+        existing payments work as for any other payment.
+      operationId: terminateMerchantToken
+      parameters:
+        - $ref: '../components.yaml#/components/parameters/correlationId'
+        - $ref: '../components.yaml#/components/parameters/merchantTokenId'
+      requestBody:
+        required: true
+        content:
+          application/json;charset=UTF-8:
+            schema:
+              $ref: '#/components/schemas/MerchantTokenTerminationRequest'
       responses:
         '200':
           $ref: '../components.yaml#/components/responses/200Ok'
@@ -349,6 +466,47 @@ paths:
           $ref: '../components.yaml#/components/responses/201Ok'
         '400':
           $ref: '../components.yaml#/components/responses/400Error'
+        '404':
+          description: Unknown merchant token, or a merchant token of another merchant aggregator.
+        '409':
+          $ref: '../components.yaml#/components/responses/409Error'
+        '500':
+          $ref: '../components.yaml#/components/responses/500Error'
+        '503':
+          $ref: '../components.yaml#/components/responses/503Error'
+
+  /v1/merchant-tokens/{merchantTokenId}/enrolment:
+    post:
+      tags:
+        - Merchant Tokens
+      summary: Retry a failed merchant token enrolment
+      description: >-
+        Retries the enrolment of a merchant token whose status is Failed. The signed mandate and the merchantTokenId
+        are kept, so no new customer‑initiated payment is needed. When the retry is accepted (201), the status is
+        Pending again, and the result is delivered on the merchant token callback, as for the first enrolment. A
+        merchant token whose status is not Failed, for example Rejected, can't be retried (422). Idempotent on
+        messageId.
+      operationId: retryMerchantTokenEnrolment
+      parameters:
+        - $ref: '../components.yaml#/components/parameters/correlationId'
+        - $ref: '../components.yaml#/components/parameters/merchantTokenId'
+      requestBody:
+        required: true
+        content:
+          application/json;charset=UTF-8:
+            schema:
+              $ref: '#/components/schemas/MerchantTokenEnrolmentRetryRequest'
+      responses:
+        '200':
+          $ref: '../components.yaml#/components/responses/200Ok'
+        '201':
+          $ref: '../components.yaml#/components/responses/201Ok'
+        '400':
+          $ref: '../components.yaml#/components/responses/400Error'
+        '404':
+          description: Unknown merchant token, or a merchant token of another merchant aggregator.
+        '409':
+          $ref: '../components.yaml#/components/responses/409Error'
         '422':
           $ref: '../components.yaml#/components/responses/422Error'
         '500':
@@ -362,7 +520,7 @@ paths:
         - Recurring Payments
       summary: Request a new merchant initiated payment
       description: >-
-        Creates a merchant‑initiated payment under an existing agreement. When the authorization is approved,
+        Creates a merchant‑initiated payment using a merchant token. When the authorization is approved,
         the payment is returned with a unique paymentId reference. The result of the payment processing will be
         returned asynchronously as described in the Getting Started Guide.
       operationId: requestRecurringPayment
@@ -626,11 +784,34 @@ components:
             The time of the transaction.
         encryptedCardholderAuthenticationData:
           $ref: '../components.yaml#/components/schemas/encryptedPaymentCardholderAuthenticationData'
+        checkoutReference:
+          description: >-
+            Optional. Binds the payment to the merchant's checkout. Signed in the payment.v2 permission statement,
+            which also signs merchantAggregatorId and merchantId; with payment.v1 it can't be used.
+          allOf:
+            - $ref: '../components.yaml#/components/schemas/checkoutReference'
 
     PaymentAgreementRequest:
       type: object
+      description: >-
+        A customer‑initiated payment with a mandate. An amount.value of 0 is a zero-amount setup,
+        which establishes the mandate and the merchant token without charging the cardholder.
+        merchantDisplayName must be exactly equal (same characters, case and whitespace) to the creditorName the
+        cardholder signed in mandate.v1, both in mandate and in payments; otherwise the request fails authentication.
+
+        With merchantTokenId, the request changes that existing, active merchant token instead of creating a new one.
+        The merchant token, the start of its periods and its count of payments are kept, and later merchant‑initiated
+        payments use the authentication reference of the change.
+        * Mandate change: the cardholder signs a mandate with new terms. After approval it replaces the old one, and
+          the merchant and the wallet are notified (MANDATE_CHANGED).
+        * Card change (re-linking): the cardholder pays with another of their payment tokens, for example after
+          changing card in the wallet. The cardholder must be the same as for the merchant token. A new token is
+          enrolled under the same merchantTokenId; until it is active, the old one keeps working. The merchant and the
+          wallet are notified (CARD_REPLACED, or CARD_REPLACEMENT_FAILED if the new one could not be enrolled).
+        Both can happen in the same request. The mandate is always signed again, unchanged or not, and the signed
+        mandate.v1 includes merchantTokenId. A request whose merchantTokenId differs from the signed one is rejected.
       required:
-        - type
+        - mandate
         - amount
         - merchantAggregatorId
         - merchantId
@@ -641,37 +822,10 @@ components:
         - merchantDisplayName
         - encryptedCardholderAuthenticationData
       properties:
-        type:
-          type: string
-          enum: [ UNCOF, SUBSCRIPTION, INSTALMENT ]
-          description: >-
-            Specifies the context of the recurring recurring agreement.
-            Allowed values are "UNCOF", "SUBSCRIPTION" and "INSTALMENT" (Only "UNCOF" is supported in pilot).
-        interval:
-          type: object
-          description: >-
-            Defines how often recurring payments occur. This field is required when type is SUBSCRIPTION and INSTALMENT.
-          required:
-            - unit
-            - count
-          properties:
-            unit:
-              type: string
-              description: >-
-                The time unit for the recurring payment interval. Example: setting unit to WEEK with count 2 means payments occur every 2 weeks.
-              enum: [ DAY, WEEK, MONTH, YEAR ]
-            count:
-              type: integer
-              description: >-
-                The number of time units between each recurring payment. Example: setting count to 2 with unit WEEK means payments occur every 2 weeks.
-              minimum: 1
-              maximum: 31
-        count:
-          type: integer
-          description: >-
-            The total number of payments in the recurring agreement. This field is required when type is INSTALMENT.
-          minimum: 1
-          maximum: 999
+        mandate:
+          $ref: '../components.yaml#/components/schemas/Mandate'
+        merchantTokenId:
+          $ref: '../components.yaml#/components/schemas/merchantTokenId'
         amount:
           $ref: '../components.yaml#/components/schemas/Amount'
         automaticCapture:
@@ -730,24 +884,62 @@ components:
           type: string
           description: >-
             JSON Web Signature (JWS) specification defined in RFC 7515. The JWS payload contains only the properties from
-            the MerchantInitiatedPaymentRequest schema, and only those properties are covered by the signature. The top-level
-            messageId is provided alongside signedPaymentData for idempotency, is not included in the JWS payload, and is not
-            integrity-protected by the JWS signature.
-          example: "eyJ4NXQjUzI1NiI6IkQyQkVhZWp3ektpQXVhTkl3cGlZRUxHMnh6Y25NdTJQME40VnZkNlpVVnciLCJhbGciOiJQUzI1NiJ9.eyJhZ3JlZW1lbnRJZCI6IjEyMzQ1Njc4OTAiLCJhbW91bnQiOnsiY3VycmVuY3lDb2RlIjoiTk9LIiwidmFsdWUiOjEwMDAwfSwiYXV0b21hdGljQ2FwdHVyZSI6ZmFsc2UsIm1lcmNoYW50T3JkZXJSZWZlcmVuY2UiOiJBQVg5OTEzNDM1IiwibWVyY2hhbnRPcmRlck1lc3NhZ2UiOiJBaXJsaW5lIHRpY2tldCA5MTItNzgzMjQ4NzY3MzI3NDc2IiwibWVyY2hhbnRSZWZlcmVuY2UiOiJtZXJjaGFudFJlZjEyMyIsImluU3RvcmUiOmZhbHNlLCJuZXR3b3JrUmVmZXJlbmNlIjoibmV0d29ya1JlZjQ1NiIsInRyYW5zYWN0aW9uVGltZSI6IjIwMjYtMDEtMjdUMTI6MzA6MDBaIn0.dGhpc0lzQVNpZ25hdHVyZUV4YW1wbGVHZW5lcmF0ZWRVc2luZ1BTMjU2QWxnb3JpdGhtV2l0aFRoZU1lcmNoYW50UHJpdmF0ZUtleQ"
+            the MerchantInitiatedPaymentRequest schema, and only those properties are covered by the signature. The
+            payload includes messageId, which must equal the top-level messageId. A request where the two differ is
+            rejected. The top-level messageId is used for idempotency, so a replayed JWS returns the original result
+            instead of creating a new payment.
+          example: "eyJ4NXQjUzI1NiI6IkQyQkVhZWp3ektpQXVhTkl3cGlZRUxHMnh6Y25NdTJQME40VnZkNlpVVnciLCJhbGciOiJQUzI1NiJ9.eyJtZXNzYWdlSWQiOiJkOGYzYTkyYi0xYzVlLTRkN2EtYjNmOC05ZTJhN2M0ZjZiMWQiLCJtZXJjaGFudElkIjoiMTAwMzAwMDUiLCJtZXJjaGFudFRva2VuSWQiOiIwYzRmOGUyYS03ZDNiLTRhOWUtYjFjNi01ZTJmOWE4ZDdiNDMiLCJtZXJjaGFudERpc3BsYXlOYW1lIjoibWVyY2hhbnREaXNwbGF5TmFtZSIsImFtb3VudCI6eyJjdXJyZW5jeSI6Ik5PSyIsInZhbHVlIjoxMDAwMH0sImF1dG9tYXRpY0NhcHR1cmUiOmZhbHNlLCJtZXJjaGFudE9yZGVyUmVmZXJlbmNlIjoiQUFYOTkxMzQzNSIsIm1lcmNoYW50T3JkZXJNZXNzYWdlIjoiQWlybGluZSB0aWNrZXQgOTEyLTc4MzI0ODc2NzMyNzQ3NiIsIm1lcmNoYW50UmVmZXJlbmNlIjoibWVyY2hhbnRSZWYxMjMiLCJpblN0b3JlIjpmYWxzZSwibmV0d29ya1JlZmVyZW5jZSI6Im5ldHdvcmtSZWY0NTYiLCJ0cmFuc2FjdGlvblRpbWUiOiIyMDI2LTAxLTI3VDEyOjMwOjAwWiJ9.dGhpc0lzQVNpZ25hdHVyZUV4YW1wbGVHZW5lcmF0ZWRVc2luZ1BTMjU2QWxnb3JpdGhtV2l0aFRoZU1lcmNoYW50UHJpdmF0ZUtleQ"
         messageId:
           $ref: '../components.yaml#/components/schemas/messageId'
 
     MerchantInitiatedPaymentRequest:
       type: object
+      description: >-
+        The merchant token must belong to the calling merchant aggregator, and merchantId can be any of its merchants;
+        it does not have to be the merchant of the customer‑initiated payment.
+        merchantLocation and merchantCategoryCode are required for super merchants and must be absent for other
+        merchants, as for customer‑initiated payments. The payment must be within the merchant token's mandate. If it
+        is not, the payment is rejected with an errorCode in the payment callback. messageId must equal the top-level
+        messageId of SignedMerchantInitiatedPaymentRequest. merchantDisplayName is the merchant's current display name;
+        it is not checked against the creditorName signed in the mandate, which is informational and may differ after
+        the merchant's display name changes.
       required:
-        - agreementId
+        - messageId
+        - merchantId
+        - merchantTokenId
+        - merchantDisplayName
         - amount
         - merchantReference
         - inStore
         - transactionTime
       properties:
-        agreementId:
-          $ref: '../components.yaml#/components/schemas/agreementId'
+        messageId:
+          $ref: '../components.yaml#/components/schemas/messageId'
+        merchantId:
+          $ref: '../components.yaml#/components/schemas/merchantId'
+        merchantTokenId:
+          $ref: '../components.yaml#/components/schemas/merchantTokenId'
+        reason:
+          $ref: '#/components/schemas/MerchantInitiatedPaymentReason'
+        relatedPaymentId:
+          $ref: '../components.yaml#/components/schemas/paymentId'
+        checkoutReference:
+          description: >-
+            Optional. The checkout this payment is for. Stored as evidence. When the merchant token's mandate has a
+            checkoutReference and allows one payment (maxPayments 1), it must be equal; otherwise the payment is
+            rejected with CHECKOUT_MISMATCH.
+          allOf:
+            - $ref: '../components.yaml#/components/schemas/checkoutReference'
+        merchantName:
+          $ref: '../components.yaml#/components/schemas/merchantName'
+        merchantDisplayName:
+          $ref: '../components.yaml#/components/schemas/merchantDisplayName'
+        merchantCategoryCode:
+          type: string
+          pattern: '^[0-9]{4}$'
+          example: "5541"
+        merchantLocation:
+          $ref: '#/components/schemas/merchantLocation'
         amount:
           $ref: '../components.yaml#/components/schemas/Amount'
         automaticCapture:
@@ -780,6 +972,142 @@ components:
 
     PaymentCardholderAuthenticationData:
       $ref: '../components.yaml#/components/schemas/PaymentCardholderAuthenticationData'
+
+    MerchantTokenTerminationRequest:
+      type: object
+      description: merchantId is optional; when set, it is the merchant that requests the termination.
+      required:
+        - messageId
+        - merchantAggregatorId
+      properties:
+        messageId:
+          $ref: '../components.yaml#/components/schemas/messageId'
+        merchantAggregatorId:
+          $ref: '../components.yaml#/components/schemas/merchantAggregatorId'
+        merchantId:
+          $ref: '../components.yaml#/components/schemas/merchantId'
+
+    MerchantInitiatedPaymentReason:
+      type: string
+      default: SCHEDULED
+      description: |
+        Why the merchant initiates the payment. Optional; the default is SCHEDULED. relatedPaymentId is required for
+        RESUBMISSION, DELAYED_CHARGE, NO_SHOW and REAUTHORISATION, and must be a payment with the same merchant token
+        (the customer‑initiated payment or a merchant‑initiated payment); otherwise the payment is rejected with
+        MANDATE_RELATED_PAYMENT_INVALID. NO_SHOW and DELAYED_CHARGE are only accepted when the mandate declares them
+        in additionalCharges, and only within their own limits (otherwise MANDATE_CHARGE_NOT_ALLOWED); the mandate's
+        amount rule does not apply to them, and they do not count towards maxPaymentsPerPeriod or maxPayments. The
+        mandate's validity applies to all reasons.
+        The limits of NO_SHOW and DELAYED_CHARGE apply per underlying payment: the customer‑initiated payment or
+        SCHEDULED payment at the start of the relatedPaymentId chain. For NO_SHOW and DELAYED_CHARGE, relatedPaymentId
+        must not be a NO_SHOW or DELAYED_CHARGE payment, and a RESUBMISSION or REAUTHORISATION resolves to the payment
+        it relates to, so a charge never starts a new allowance or time window. A RESUBMISSION of a NO_SHOW or
+        DELAYED_CHARGE counts as that charge. Which states of the underlying payment qualify, and the deadline for
+        delayed charges and their retries, are defined once, in the mandate's additionalCharges: a zero-amount setup
+        supports NO_SHOW but not DELAYED_CHARGE. A declined customer‑initiated payment creates no merchant token, and
+        a reversed one terminates it, so neither can have additional charges.
+        * SCHEDULED - A payment under the mandate, for example the next subscription period or an unscheduled top-up.
+        * RESUBMISSION - A new attempt after relatedPaymentId was declined, for example for insufficient funds.
+        * DELAYED_CHARGE - An additional charge after relatedPaymentId, for example a hotel minibar after checkout,
+          within the mandate's additionalCharges.delayedCharge.
+        * NO_SHOW - A fee because the cardholder did not show up, within the mandate's additionalCharges.noShow.
+        * REAUTHORISATION - A new authorisation for relatedPaymentId, for example for a split delivery.
+      enum:
+        - SCHEDULED
+        - RESUBMISSION
+        - DELAYED_CHARGE
+        - NO_SHOW
+        - REAUTHORISATION
+
+    MerchantTokenEnrolmentRetryRequest:
+      type: object
+      required:
+        - messageId
+        - merchantAggregatorId
+      properties:
+        messageId:
+          $ref: '../components.yaml#/components/schemas/messageId'
+        merchantAggregatorId:
+          $ref: '../components.yaml#/components/schemas/merchantAggregatorId'
+        merchantId:
+          $ref: '../components.yaml#/components/schemas/merchantId'
+
+    MerchantTokenList:
+      type: object
+      required:
+        - merchantTokens
+      properties:
+        merchantTokens:
+          type: array
+          items:
+            $ref: '#/components/schemas/MerchantTokenDetails'
+        after:
+          description: Pass as after to get the next page. Absent on the last page.
+          allOf:
+            - $ref: '../components.yaml#/components/schemas/merchantTokenId'
+
+    MerchantTokenDetails:
+      type: object
+      description: >-
+        merchantId and paymentId are the merchant and the customer‑initiated payment that created the merchant token.
+        mandate is the mandate in effect now: the one signed when the merchant token was created, or the one signed in
+        the latest approved mandate change. mandatePaymentId is the customer‑initiated payment in which the cardholder
+        signed it; it equals paymentId until the mandate is changed.
+      required:
+        - merchantTokenId
+        - merchantAggregatorId
+        - merchantId
+        - paymentId
+        - merchantReference
+        - status
+        - statusTime
+        - mandate
+        - mandatePaymentId
+      properties:
+        merchantTokenId:
+          $ref: '../components.yaml#/components/schemas/merchantTokenId'
+        merchantAggregatorId:
+          $ref: '../components.yaml#/components/schemas/merchantAggregatorId'
+        merchantId:
+          $ref: '../components.yaml#/components/schemas/merchantId'
+        paymentId:
+          $ref: '../components.yaml#/components/schemas/paymentId'
+        merchantReference:
+          $ref: '../components.yaml#/components/schemas/merchantReference'
+        status:
+          $ref: '#/components/schemas/MerchantTokenState'
+        statusTime:
+          type: string
+          format: date-time
+          description: When the merchant token got its current status.
+        mandate:
+          $ref: '../components.yaml#/components/schemas/Mandate'
+        mandatePaymentId:
+          $ref: '../components.yaml#/components/schemas/paymentId'
+        terminationInitiator:
+          $ref: '../components.yaml#/components/schemas/merchantTokenTerminationInitiator'
+        enrolmentReason:
+          $ref: '../components.yaml#/components/schemas/merchantTokenEnrolmentReason'
+
+    MerchantTokenState:
+      type: string
+      description: |
+        The current status of a merchant token:
+        * Pending - The enrolment is in progress. Merchant‑initiated payments are rejected.
+        * Active - Merchant‑initiated payments are accepted within the mandate.
+        * Suspended - Merchant‑initiated payments are rejected until the merchant token is resumed.
+        * Terminated - Final. terminationInitiator says who terminated it.
+        * Rejected - The enrolment was rejected. Final. enrolmentReason says why.
+        * Failed - The enrolment failed or timed out. enrolmentReason says why. It can be retried with
+          POST /v1/merchant-tokens/{merchantTokenId}/enrolment.
+        After Terminated or Rejected, a new customer‑initiated payment with a mandate is required.
+      enum:
+        - Pending
+        - Active
+        - Suspended
+        - Terminated
+        - Rejected
+        - Failed
 
     PermissionGrant:
       $ref: '../components.yaml#/components/schemas/PermissionGrant'

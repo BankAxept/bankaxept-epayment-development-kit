@@ -205,6 +205,62 @@ As an integrator processing payments you must integrate
 the [Payment Callback API](./swagger/integrator_partner_bankaxept.md) to receive asynchronous updates on the status of
 your payments.
 
+## Recurring payments with merchant tokens
+
+**PILOT/DEVELOPMENT:** recurring payments and merchant tokens are in pilot phase and may change.
+
+1. The merchant sends a customer‑initiated payment with a `mandate` to `/v1/recurring/agreements`. The cardholder signs
+   the payment and the mandate in a `mandate.v1` permission statement (see
+   [Authentication Provider setup and guidelines](./authentication_interoperability.md#for-payment-with-mandate-merchant-tokens)).
+   An amount of 0 is a zero-amount setup that only establishes the mandate. Use `validFrom` for a mandate that starts
+   later, for example after a free trial.
+2. When the payment is approved, the payment callback contains a `merchantTokenId`, and EPP starts the enrolment of a
+   merchant token: a payment token bound to the merchant aggregator, which any of its merchants can charge.
+3. When the merchant token is enrolled, EPP tells the merchant on the merchant callback `/v1/merchant-tokens` that it
+   is active, and notifies the cardholder's wallet (`/v1/wallet/merchant-tokens`) or token requestor
+   (`/v1/token-requestor/merchant-tokens`). The merchant never receives the token's card data. Delivery order between
+   the payment callback and the merchant token callback is not guaranteed. If the callback is missing, the merchant
+   can read the status with `GET /v1/merchant-tokens/{merchantTokenId}`.
+   - `Rejected` is final; a new customer‑initiated payment is needed.
+   - `Failed` is transient; retry with `POST /v1/merchant-tokens/{merchantTokenId}/enrolment`.
+4. The merchant sends merchant‑initiated payments to `/v1/recurring/payments` with the `merchantTokenId`. Each payment
+   must be within the mandate: amount, frequency, number of approved payments, and start and end date. Declined
+   payments do not count towards `maxPayments` or `maxPaymentsPerPeriod`. A counted payment keeps counting after a
+   partial reversal, refund or cancellation; only a full reversal removes it from the count. No-show fees and delayed
+   charges never use up the mandate, but are only accepted when the mandate declares them in `additionalCharges`,
+   within their own limits, and only for a qualifying underlying payment: an approved paying customer‑initiated payment
+   or an approved `SCHEDULED` payment that is not fully reversed. A zero-amount setup (for example a guaranteed hotel
+   booking) supports no-show fees but not delayed charges; delayed charges relate to the payment the service is charged
+   with, such as the checkout payment, and must be received within the mandate's `withinDays` window, retries
+   included. A declined customer‑initiated payment creates no merchant token, and rolling back an approved one
+   terminates the merchant token, so neither can have no-show fees or delayed charges.
+   To bind a payment to an order, put the order's `checkoutReference` in the signed payment; a mandate for one
+   payment with a `checkoutReference` only accepts that reference.
+   If EPP rejects a payment, the callback has an `errorCode` and, when a later
+   attempt can succeed, `retryAfter`. Set `reason` for anything other than a scheduled payment, for example
+   `RESUBMISSION` after a decline.
+5. To change the price or other terms, or to move the merchant token to another of the cardholder's cards, send a new
+   customer‑initiated payment with the existing `merchantTokenId`. The cardholder signs the mandate again (with new
+   or unchanged terms), and pays with the card to use from now on. The merchant token and its count of payments are
+   kept. A card change keeps the old card in use until the new one is ready.
+6. The merchant, the wallet or the issuer can terminate the merchant token. Termination is final; the other parties are
+   notified, and a new customer‑initiated payment with a new mandate is needed to charge the cardholder again.
+   Captures, cancellations, refunds and settlement of existing payments work as for any other payment.
+   Rolling back an approved customer‑initiated payment also terminates its merchant token; cancel the payment instead
+   to keep it.
+7. Suspensions and resumptions are temporary and are notified, with `reason` saying whether the merchant token or the
+   card was suspended. Changes that keep the merchant token usable (card replaced, expiry extended, mandate changed)
+   are sent to `/v1/merchant-tokens/updates`. A mandate change includes the new mandate, and the current mandate can
+   always be read with `GET /v1/merchant-tokens/{merchantTokenId}`.
+8. Wallets that opted in during onboarding are notified of each merchant‑initiated payment event (authorised,
+   declined, rejected, captured, cancelled, refunded) with their merchant tokens, so they can show them to the
+   cardholder.
+9. Merchant tokens belong to the merchant aggregator. Any of its merchants (`merchantId`) can charge, look up and
+   terminate them. If the merchant aggregator moves to another integrator, the new integrator takes over the merchant
+   aggregator's credentials and can list all merchant tokens with `GET /v1/merchant-tokens`. Each entry contains the
+   merchant token's status and current mandate, so the new integrator recovers the terms in effect from the API;
+   the old integrator's credentials and signing certificates are revoked at the handover.
+
 ## Settlement and Cutoff
 
 To create a Settlement you must send a [Cutoff request](./swagger/integrator_merchant_bankaxept.md).
