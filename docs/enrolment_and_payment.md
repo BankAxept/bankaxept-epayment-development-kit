@@ -248,13 +248,15 @@ your payments.
    to keep it.
 7. Suspensions and resumptions are temporary and are notified, with `reason` saying whether the merchant token or the
    card was suspended. Changes that keep the merchant token usable (card replaced, expiry extended, mandate changed)
-   are sent to `/v1/merchant-tokens/updates`.
+   are sent to `/v1/merchant-tokens/updates`. A mandate change includes the new mandate, and the current mandate can
+   always be read with `GET /v1/merchant-tokens/{merchantTokenId}`.
 8. Wallets that opted in during onboarding are notified of each merchant‑initiated payment event (authorised,
    declined, rejected, captured, cancelled, refunded) with their merchant tokens, so they can show them to the
    cardholder.
 9. Merchant tokens belong to the merchant aggregator. Any of its merchants (`merchantId`) can charge, look up and
    terminate them. If the merchant aggregator moves to another integrator, the new integrator takes over the merchant
-   aggregator's credentials and can list all merchant tokens with `GET /v1/merchant-tokens`;
+   aggregator's credentials and can list all merchant tokens with `GET /v1/merchant-tokens`. Each entry contains the
+   merchant token's status and current mandate, so the new integrator recovers the terms in effect from the API;
    the old integrator's credentials and signing certificates are revoked at the handover.
 
 ## Settlement and Cutoff

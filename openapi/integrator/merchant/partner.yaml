@@ -805,6 +805,9 @@ components:
 
     MerchantTokenChange:
       type: object
+      description: >-
+        mandate is set when reason is MANDATE_CHANGED and holds the new mandate, which is in effect from time. The
+        current mandate can also be read with GET /v1/merchant-tokens/{merchantTokenId}.
       required:
         - messageId
         - merchantTokenId
@@ -824,6 +827,8 @@ components:
           description: The time of the change.
         reason:
           $ref: '../components.yaml#/components/schemas/merchantTokenUpdateReason'
+        mandate:
+          $ref: '../components.yaml#/components/schemas/Mandate'
 
     MerchantTokenTermination:
       type: object

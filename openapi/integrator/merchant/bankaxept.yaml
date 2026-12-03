@@ -352,8 +352,8 @@ paths:
       description: >-
         Lists the merchant tokens of the calling merchant aggregator, optionally only those created by one of its
         merchants (merchantId). An integrator that takes over a merchant aggregator's credentials
-        can list and use all its merchant tokens. Results are ordered by merchantTokenId; use after to get the next
-        page.
+        can list and use all its merchant tokens, and recovers each merchant token's current mandate from the list.
+        Results are ordered by merchantTokenId; use after to get the next page.
       operationId: listMerchantTokens
       parameters:
         - $ref: '../components.yaml#/components/parameters/correlationId'
@@ -407,10 +407,10 @@ paths:
         - Merchant Tokens
       summary: Get the status of a merchant token
       description: >-
-        Returns the current status of a merchant token. Callbacks are the primary channel; use this to recover from a
-        lost or delayed merchant token notification. While the status is Pending, poll with backoff. The response
-        contains no card data and no mandate. An unknown merchant token and a merchant token of another merchant
-        aggregator both return 404.
+        Returns the current status and the current mandate of a merchant token. Callbacks are the primary channel; use
+        this to recover from a lost or delayed merchant token notification, including a mandate change. While the
+        status is Pending, poll with backoff. The response contains no card data. An unknown merchant token and a
+        merchant token of another merchant aggregator both return 404.
       operationId: getMerchantToken
       parameters:
         - $ref: '../components.yaml#/components/parameters/correlationId'
@@ -1048,7 +1048,11 @@ components:
 
     MerchantTokenDetails:
       type: object
-      description: merchantId is the merchant of the customer‑initiated payment that created the merchant token.
+      description: >-
+        merchantId and paymentId are the merchant and the customer‑initiated payment that created the merchant token.
+        mandate is the mandate in effect now: the one signed when the merchant token was created, or the one signed in
+        the latest approved mandate change. mandatePaymentId is the customer‑initiated payment in which the cardholder
+        signed it; it equals paymentId until the mandate is changed.
       required:
         - merchantTokenId
         - merchantAggregatorId
@@ -1057,6 +1061,8 @@ components:
         - merchantReference
         - status
         - statusTime
+        - mandate
+        - mandatePaymentId
       properties:
         merchantTokenId:
           $ref: '../components.yaml#/components/schemas/merchantTokenId'
@@ -1074,6 +1080,10 @@ components:
           type: string
           format: date-time
           description: When the merchant token got its current status.
+        mandate:
+          $ref: '../components.yaml#/components/schemas/Mandate'
+        mandatePaymentId:
+          $ref: '../components.yaml#/components/schemas/paymentId'
         terminationInitiator:
           $ref: '../components.yaml#/components/schemas/merchantTokenTerminationInitiator'
         enrolmentReason:
