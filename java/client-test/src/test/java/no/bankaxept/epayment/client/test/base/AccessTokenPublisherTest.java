@@ -1,10 +1,15 @@
 package no.bankaxept.epayment.client.test.base;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.ok;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.serverError;
+import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.verify;
 
+import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
+import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URL;
@@ -14,17 +19,13 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.Objects;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Flow;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import no.bankaxept.epayment.client.base.SinglePublisher;
 import no.bankaxept.epayment.client.base.accesstoken.AccessTokenPublisher;
 import no.bankaxept.epayment.client.base.accesstoken.ScheduledAccessTokenPublisher;
 import no.bankaxept.epayment.client.base.accesstoken.StaticAccessTokenPublisher;
-import no.bankaxept.epayment.client.base.http.HttpClient;
-import no.bankaxept.epayment.client.base.http.HttpResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -34,13 +35,11 @@ import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
+@WireMockTest
 class AccessTokenPublisherTest {
 
   @Spy
   private ScheduledExecutorService schedulerMock = Executors.newScheduledThreadPool(1);
-
-  @Mock
-  private HttpClient httpClientMock;
 
   @Mock
   private Flow.Subscriber<String> subscriberMock;
@@ -50,7 +49,6 @@ class AccessTokenPublisherTest {
 
   private AccessTokenPublisher accessTokenProcessor;
   private final Clock clock = Clock.fixed(Instant.now(), ZoneId.systemDefault());
-  private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
   @AfterEach
   public void tearDown() {
@@ -58,10 +56,9 @@ class AccessTokenPublisherTest {
   }
 
   @Test
-  public void should_schedule_on_startup_then_new_on_success() throws IOException {
-    doReturn(new SinglePublisher<>(new HttpResponse(200, tokenResponse()), executor)).when(httpClientMock)
-        .post(any(), any(), any());
-    accessTokenProcessor = createPublisher();
+  public void should_schedule_on_startup_then_new_on_success(WireMockRuntimeInfo wmRuntimeInfo) throws IOException {
+    stubFor(post("/token").willReturn(ok(tokenResponse())));
+    accessTokenProcessor = createPublisher(wmRuntimeInfo);
     accessTokenProcessor.subscribe(subscriberMock);
     verify(schedulerMock).schedule(any(Runnable.class), eq(0L), eq(TimeUnit.SECONDS));
     verify(schedulerMock, Mockito.after(2000)).schedule(any(Runnable.class), eq(3590L), eq(TimeUnit.SECONDS));
@@ -72,10 +69,10 @@ class AccessTokenPublisherTest {
   }
 
   @Test
-  public void should_schedule_on_startup_then_again_on_error() throws MalformedURLException {
-    doReturn(new SinglePublisher<>(new HttpResponse(500, "error"), executor)).when(httpClientMock)
-        .post(any(), any(), any());
-    accessTokenProcessor = createPublisher();
+  public void should_schedule_on_startup_then_again_on_error(WireMockRuntimeInfo wmRuntimeInfo)
+      throws MalformedURLException {
+    stubFor(post("/token").willReturn(serverError()));
+    accessTokenProcessor = createPublisher(wmRuntimeInfo);
     accessTokenProcessor.subscribe(subscriberMock);
     verify(schedulerMock).schedule(any(Runnable.class), eq(0L), eq(TimeUnit.SECONDS));
     verify(schedulerMock, Mockito.after(2000)).schedule(any(Runnable.class), eq(5L), eq(TimeUnit.SECONDS));
@@ -90,10 +87,10 @@ class AccessTokenPublisherTest {
     verify(subscriberMock).onNext("static-token");
   }
 
-  private ScheduledAccessTokenPublisher createPublisher() throws MalformedURLException {
+  private ScheduledAccessTokenPublisher createPublisher(WireMockRuntimeInfo wmRuntimeInfo)
+      throws MalformedURLException {
     return new ScheduledAccessTokenPublisher.Builder()
-        .httpClient(httpClientMock)
-        .url(new URL("http://example.com"))
+        .url(new URL(wmRuntimeInfo.getHttpBaseUrl() + "/token"))
         .clientCredentials("username", "password")
         .clock(clock)
         .scheduler(schedulerMock)
@@ -108,4 +105,5 @@ class AccessTokenPublisherTest {
     return new String(Files.readAllBytes(Paths.get(Objects.requireNonNull(getClass().getClassLoader()
         .getResource(filename)).getPath())));
   }
+
 }
