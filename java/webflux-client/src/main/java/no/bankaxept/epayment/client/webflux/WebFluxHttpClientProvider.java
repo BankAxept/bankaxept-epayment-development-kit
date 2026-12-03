@@ -13,9 +13,19 @@ public class WebFluxHttpClientProvider implements HttpClientProvider {
 
   @Override
   public HttpClient create(String baseurl, Function<Publisher<HttpResponse>, Publisher<HttpResponse>> transformer) {
+    return create(baseurl, transformer, null);
+  }
+
+  @Override
+  public HttpClient create(
+      String baseurl,
+      Function<Publisher<HttpResponse>, Publisher<HttpResponse>> transformer,
+      Publisher<String> accessTokenPublisher
+  ) {
     return new WebFluxClient(
         baseurl,
-        response -> flowPublisherToFlux(transformer.apply(publisherToFlowPublisher(response))).single()
+        response -> flowPublisherToFlux(transformer.apply(publisherToFlowPublisher(response))).single(),
+        accessTokenPublisher
     );
   }
 }
