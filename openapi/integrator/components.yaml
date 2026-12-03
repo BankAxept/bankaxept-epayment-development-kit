@@ -306,6 +306,8 @@ components:
         merchantAggregatorId binds the signature to the merchant aggregator the cardholder signs up with. merchantId is
         the merchant of the customer‑initiated payment; merchant‑initiated payments can come from any merchant of the
         merchant aggregator.
+        creditorName is signed for information only: it shows the cardholder who they sign up with, but does not bind
+        later merchant‑initiated payments, because a merchant's display name can change.
       required:
         - creditorName
         - merchantAggregatorId
@@ -315,7 +317,12 @@ components:
         - amount
       properties:
         creditorName:
-          $ref: '#/components/schemas/merchantDisplayName'
+          description: >-
+            Informational. Must be exactly equal (same characters, case and whitespace) to the merchantDisplayName of
+            the customer‑initiated payment request and to the creditorName in payments; otherwise the digest does not
+            match and the request fails authentication. Merchant‑initiated payments are not checked against it.
+          allOf:
+            - $ref: '#/components/schemas/merchantDisplayName'
         merchantAggregatorId:
           $ref: '#/components/schemas/merchantAggregatorId'
         merchantId:

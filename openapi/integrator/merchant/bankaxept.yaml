@@ -789,6 +789,8 @@ components:
       description: >-
         A customer‑initiated payment with a mandate. An amount.value of 0 is a zero-amount setup,
         which establishes the mandate and the merchant token without charging the cardholder.
+        merchantDisplayName must be exactly equal (same characters, case and whitespace) to the creditorName the
+        cardholder signed in mandate.v1, both in mandate and in payments; otherwise the request fails authentication.
 
         With merchantTokenId, the request changes that existing, active merchant token instead of creating a new one.
         The merchant token, the start of its periods and its count of payments are kept, and later merchant‑initiated
@@ -891,7 +893,9 @@ components:
         merchantLocation and merchantCategoryCode are required for super merchants and must be absent for other
         merchants, as for customer‑initiated payments. The payment must be within the merchant token's mandate. If it
         is not, the payment is rejected with an errorCode in the payment callback. messageId must equal the top-level
-        messageId of SignedMerchantInitiatedPaymentRequest.
+        messageId of SignedMerchantInitiatedPaymentRequest. merchantDisplayName is the merchant's current display name;
+        it is not checked against the creditorName signed in the mandate, which is informational and may differ after
+        the merchant's display name changes.
       required:
         - messageId
         - merchantId

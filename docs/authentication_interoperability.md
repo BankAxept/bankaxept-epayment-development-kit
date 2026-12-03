@@ -95,7 +95,11 @@ The `mandate.v1` permission statement contains these properties in order:
 2. `id`: The `merchantReference` of the request.
 3. `payments`: The payment, in the same format as for `payment.v1`. Empty (`[]`) for a zero-amount setup.
 4. `mandate`, with these properties in order:
-    1. `creditorName`: Merchant display name.
+    1. `creditorName`: The `merchantDisplayName` of the customer‑initiated payment request, exactly equal (same
+       characters, case and whitespace), and the same value as `creditorName` in `payments`. Any difference gives a
+       different digest, and the request fails authentication. It is signed for information only, to show the
+       cardholder who they sign up with: a merchant's display name can change, so later merchant‑initiated payments
+       are not checked against it.
     2. `merchantAggregatorId`: The merchant aggregator the cardholder signs up with. It binds the signature to the
        merchant aggregator.
     3. `merchantId`: The merchant of the payment. Later merchant‑initiated payments can come from any merchant of the
