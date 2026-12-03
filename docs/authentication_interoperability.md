@@ -72,10 +72,15 @@ what is bought. `payment.v2` adds:
 
 The `payment.v2` permission statement contains these properties in order:
 
-1. `nonce`, `id` and `payments`: as for `payment.v1`.
+1. `nonce`, `id` and `payments`: as for `payment.v1`. `payments` has exactly one entry, the payment of the request.
 2. `merchantAggregatorId`: from the payment request.
 3. `merchantId`: from the payment request.
 4. `checkoutReference`: Omitted when not set.
+
+`creditorName` in the payment entry is the full `merchantDisplayName` of the payment request, exactly as sent. For a
+super merchant, that includes the super merchant identifier: the wallet signs `Wallet*Shop`, not only `Shop`. Signing
+only part of the value gives a different digest, and the payment fails authentication. The same applies to
+`creditorName` in `mandate.v1`.
 
 #### For Payment with Mandate (merchant tokens)
 
