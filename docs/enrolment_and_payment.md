@@ -227,7 +227,10 @@ your payments.
    payments do not count towards `maxPayments` or `maxPaymentsPerPeriod`. A counted payment keeps counting after a
    partial reversal, refund or cancellation; only a full reversal removes it from the count. No-show fees and delayed
    charges never use up the mandate, but are only accepted when the mandate declares them in `additionalCharges`,
-   within their own limits.
+   within their own limits, and only for a qualifying underlying payment: an approved customer‑initiated payment or
+   zero-amount setup (for example a guaranteed hotel booking), or an approved `SCHEDULED` payment that is not fully
+   reversed. A declined customer‑initiated payment creates no merchant token, and rolling back an approved one
+   terminates the merchant token, so neither can have no-show fees or delayed charges.
    To bind a payment to an order, put the order's `checkoutReference` in the signed payment; a mandate for one
    payment with a `checkoutReference` only accepts that reference.
    If EPP rejects a payment, the callback has an `errorCode` and, when a later

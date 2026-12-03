@@ -541,7 +541,11 @@ components:
         * MANDATE_PERIOD_LIMIT_REACHED - The mandate's payments for this period are used up. Retry from retryAfter.
         * MANDATE_PAYMENT_LIMIT_REACHED - The mandate's total number of payments is used up. Do not retry.
         * RETRY_LIMIT_REACHED - Too many declined attempts with this merchant token. Retry from retryAfter.
-        * MANDATE_RELATED_PAYMENT_INVALID - relatedPaymentId is missing, or is not a payment with this merchant token.
+        * MANDATE_RELATED_PAYMENT_INVALID - relatedPaymentId is missing or is not a payment with this merchant token.
+          For NO_SHOW and DELAYED_CHARGE, it is also rejected when:
+          * relatedPaymentId is another NO_SHOW or DELAYED_CHARGE instead of the payment the charge is for, or
+          * the payment the charge is for does not qualify, for example a SCHEDULED payment that is declined,
+            still pending or fully reversed.
           Do not retry without correcting it.
         * MANDATE_CHARGE_NOT_ALLOWED - A NO_SHOW or DELAYED_CHARGE that the mandate does not declare, or that exceeds
           its limit or time window. Do not retry.

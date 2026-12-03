@@ -629,7 +629,7 @@ components:
 
     MandateAdditionalCharges:
       type: object
-      description: >-
+      description: |
         Charges the cardholder agrees to in addition to the mandate's payments, each limited to its purpose. A
         merchant‑initiated payment with reason NO_SHOW or DELAYED_CHARGE is only accepted when the mandate declares
         that kind of charge, and only within its own limit; the mandate's amount rule does not apply to it, and it
@@ -637,6 +637,22 @@ components:
         underlying payment: the customer‑initiated or SCHEDULED payment at the start of the relatedPaymentId chain. A
         NO_SHOW or DELAYED_CHARGE payment is never itself an underlying payment, so it can't start a new allowance or
         time window.
+
+        An underlying payment qualifies for additional charges in these states only:
+        * Customer‑initiated payment: approved, either a paying payment (AuthorisationApproved) or a zero-amount
+          setup (SetupApproved). It keeps qualifying after a capture, partial reversal, refund or cancellation. The
+          zero-amount setup is the guarantee case: for example a hotel booking guaranteed without charging the
+          cardholder, where a no-show fee relates to the setup. A declined customer‑initiated payment creates no
+          merchant token, so no additional charge can be made. A reversed (rolled back) customer‑initiated payment
+          terminates the merchant token, so every later merchant‑initiated payment, including additional charges, is
+          rejected with MERCHANT_TOKEN_TERMINATED.
+        * SCHEDULED payment: approved (AuthorisationApproved). It keeps qualifying after a capture, partial reversal,
+          refund or cancellation. A declined SCHEDULED payment qualifies only once a RESUBMISSION of it is approved,
+          and withinDays then counts from the transaction time of the approved RESUBMISSION. A SCHEDULED payment that
+          is pending, declined without an approved RESUBMISSION, rejected by EPP or fully reversed does not qualify.
+          Charges already approved against a payment that is later fully reversed stay counted against its limits.
+        A NO_SHOW or DELAYED_CHARGE whose underlying payment does not qualify is rejected with
+        MANDATE_RELATED_PAYMENT_INVALID.
       properties:
         noShow:
           type: object
