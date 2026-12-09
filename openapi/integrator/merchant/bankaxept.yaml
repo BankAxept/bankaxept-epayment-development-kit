@@ -136,11 +136,21 @@ paths:
         - Payments
       summary: Cancel a payment
       description: |
-        A cancellation blocks funds transfer for an authorised payment.
-        It is possible to cancel a payment only if it has not yet reached the sentForSettlement state.
+        Cancels the remaining authorisation hold on a payment, releasing the amount that has not been captured.
+        Captured amounts are not affected. Use refund to return money that has already been captured.
 
-        The amount that can be cancelled *(Amount cancelable)* is calculated as:
+        Only payments authorised for later capture can be cancelled. A payment can be cancelled while the
+        authorisation hold has not expired and the payment has not already been cancelled. Otherwise the request
+        is rejected with 422. Resending a previously accepted request with the same messageId returns 200.
+
+        The amount that is cancelled *(Amount cancelable)* is calculated as:
         > *Amount<sub>cancelable</sub> = Amount + Amount<sub>adjusted</sub> - Amount<sub>captured</sub>*
+
+        A cancellation always covers the full remaining amount. Partial cancellation is not supported.
+        If the payment has already been finally captured, nothing remains to cancel and the cancellation is
+        approved without effect.
+
+        The request is processed asynchronously. The outcome is delivered to the merchant's cancellation callback.
 
       operationId: cancelPayment
       parameters:
