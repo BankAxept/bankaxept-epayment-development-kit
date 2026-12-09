@@ -61,6 +61,42 @@ paths:
         '503':
           $ref: '../components.yaml#/components/responses/503Error'
 
+  /v1/merchant-tokens/{merchantTokenId}/termination:
+    post:
+      summary: Terminate a merchant token
+      description: >-
+        Terminates a merchant token created from one of the token requestor's payment tokens, and its mandate.
+        Termination is final: merchant‑initiated payments with the merchant token are rejected from this moment. The
+        merchant is notified. Terminating an already terminated merchant token with a new messageId returns 201 and
+        changes nothing; the parties are not notified again.
+      operationId: terminateMerchantToken
+      parameters:
+        - $ref: '../components.yaml#/components/parameters/merchantTokenId'
+        - $ref: '../components.yaml#/components/parameters/correlationId'
+      requestBody:
+        required: true
+        content:
+          application/json;charset=UTF-8:
+            schema:
+              $ref: '#/components/schemas/MerchantTokenTerminationRequest'
+      responses:
+        '200':
+          $ref: '../components.yaml#/components/responses/200Ok'
+        '201':
+          $ref: '../components.yaml#/components/responses/201Ok'
+        '400':
+          $ref: '../components.yaml#/components/responses/400Error'
+        '403':
+          description: The merchant token was not created from one of the token requestor's payment tokens.
+        '404':
+          description: Unknown merchant token.
+        '409':
+          $ref: '../components.yaml#/components/responses/409Error'
+        '500':
+          $ref: '../components.yaml#/components/responses/500Error'
+        '503':
+          $ref: '../components.yaml#/components/responses/503Error'
+
   /v1/eligible-banks:
     get:
       summary: Eligible banks
@@ -126,6 +162,14 @@ paths:
 
 components:
   schemas:
+    MerchantTokenTerminationRequest:
+      type: object
+      required:
+        - messageId
+      properties:
+        messageId:
+          $ref: '../components.yaml#/components/schemas/messageId'
+
     EnrolCardRequest:
       type: object
       required:

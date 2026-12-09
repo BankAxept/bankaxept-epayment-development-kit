@@ -62,6 +62,42 @@ paths:
         '503':
           $ref: '../components.yaml#/components/responses/503Error'
 
+  /v1/merchant-tokens/{merchantTokenId}/termination:
+    post:
+      summary: Terminate a merchant token
+      description: >-
+        Terminates a merchant token created from one of the wallet's payment tokens, and its mandate. Termination is
+        final: merchant‑initiated payments with the merchant token are rejected from this moment. The merchant is
+        notified. Terminating an already terminated merchant token with a new messageId returns 201 and changes
+        nothing; the parties are not notified again.
+      operationId: terminateMerchantToken
+      parameters:
+        - $ref: '../components.yaml#/components/parameters/merchantTokenId'
+        - $ref: '../components.yaml#/components/parameters/correlationId'
+      requestBody:
+        required: true
+        content:
+          application/json;charset=UTF-8:
+            schema:
+              $ref: '#/components/schemas/MerchantTokenTerminationRequest'
+      responses:
+        '200':
+          $ref: '../components.yaml#/components/responses/200Ok'
+        '201':
+          $ref: '../components.yaml#/components/responses/201Ok'
+        '400':
+          $ref: '../components.yaml#/components/responses/400Error'
+        '403':
+          description: The merchant token was not created from one of the wallet's payment tokens.
+        '404':
+          description: Unknown merchant token.
+        '409':
+          $ref: '../components.yaml#/components/responses/409Error'
+        '500':
+          $ref: '../components.yaml#/components/responses/500Error'
+        '503':
+          $ref: '../components.yaml#/components/responses/503Error'
+
   /v1/payments:
     post:
       summary: Request a new payment
@@ -164,6 +200,40 @@ components:
 
     PaymentData:
       type: object
+      description: >-
+        When mandate is set, the cardholder signs a mandate.v1 permission statement for a customer‑initiated payment on
+        /v1/recurring/agreements, and the wallet shows the mandate (merchant, product, type, amount limit, frequency,
+        number of payments, start and end date, additional charges) before authentication. Otherwise, when merchantId
+        is set, the cardholder signs a payment.v2 permission statement for a one-off payment. Both sign the
+        merchantAggregatorId of PaymentRequest and merchantId, so merchantId is required with mandate and for
+        payment.v2. Without mandate and merchantId, the cardholder signs payment.v1, which is accepted until a date
+        agreed with the wallets. With merchantTokenId, which requires mandate, the cardholder changes that existing
+        merchant token: its mandate, or the card it uses when paying with another of their payment tokens.
+        merchantTokenId is signed in mandate.v1.
+
+        Only a checkout reference the selected permission type signs is allowed. payment.v1 signs none, so neither
+        checkoutReference nor mandate.checkoutReference may be set. payment.v2 signs only the top-level
+        checkoutReference. mandate.v1 signs only mandate.checkoutReference, so the top-level checkoutReference must not
+        be set; put the reference in mandate instead. A request that breaks these rules, or that sets mandate or
+        merchantTokenId without merchantId, is rejected.
+      oneOf:
+        - title: payment.v1
+          not:
+            anyOf:
+              - required: [ merchantId ]
+              - required: [ mandate ]
+              - required: [ merchantTokenId ]
+              - required: [ checkoutReference ]
+        - title: payment.v2
+          required: [ merchantId ]
+          not:
+            anyOf:
+              - required: [ mandate ]
+              - required: [ merchantTokenId ]
+        - title: mandate.v1
+          required: [ merchantId, mandate ]
+          not:
+            required: [ checkoutReference ]
       required:
         - amount
         - merchantName
@@ -178,6 +248,22 @@ components:
           $ref: '../components.yaml#/components/schemas/merchantDisplayName'
         merchantReference:
           $ref: '../components.yaml#/components/schemas/merchantReference'
+        merchantId:
+          $ref: '../components.yaml#/components/schemas/merchantId'
+        mandate:
+          $ref: '../components.yaml#/components/schemas/Mandate'
+        merchantTokenId:
+          $ref: '../components.yaml#/components/schemas/merchantTokenId'
+        checkoutReference:
+          $ref: '../components.yaml#/components/schemas/checkoutReference'
+
+    MerchantTokenTerminationRequest:
+      type: object
+      required:
+        - messageId
+      properties:
+        messageId:
+          $ref: '../components.yaml#/components/schemas/messageId'
 
   parameters:
     oauth2Code:
