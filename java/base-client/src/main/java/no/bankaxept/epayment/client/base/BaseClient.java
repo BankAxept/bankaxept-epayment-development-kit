@@ -90,7 +90,7 @@ public class BaseClient {
 
     private final URL resourceServerUrl;
     private final Function<Publisher<HttpResponse>, Publisher<HttpResponse>> transformer;
-    private Supplier<AccessTokenPublisher> tokenPublisher = EmptyAccessTokenPublisher::new;
+    private AccessTokenPublisher tokenPublisher = new EmptyAccessTokenPublisher();
 
     public Builder(URL resourceServerUrl) {
       this(resourceServerUrl, Function.identity());
@@ -102,21 +102,25 @@ public class BaseClient {
     }
 
     public Builder withStaticToken(String token) {
-      this.tokenPublisher = () -> new StaticAccessTokenPublisher(token);
+      this.tokenPublisher = new StaticAccessTokenPublisher(token);
       return this;
     }
 
     public Builder withSuppliedToken(Supplier<String> tokenSupplier) {
-      this.tokenPublisher = () -> new SuppliedAccessTokenPublisher(tokenSupplier);
+      this.tokenPublisher = new SuppliedAccessTokenPublisher(tokenSupplier);
       return this;
     }
 
     public Builder withScheduledToken(URL authorizationServerUrl, String id, String secret) {
-      return withScheduledToken(authorizationServerUrl, id, secret, Clock.systemDefaultZone());
+      this.tokenPublisher = new ScheduledAccessTokenPublisher.Builder()
+          .url(authorizationServerUrl)
+          .clientCredentials(id, secret)
+          .build();
+      return this;
     }
 
     public Builder withScheduledToken(URL authorizationServerUrl, String id, String secret, Clock clock) {
-      this.tokenPublisher = () -> new ScheduledAccessTokenPublisher.Builder()
+      this.tokenPublisher = new ScheduledAccessTokenPublisher.Builder()
           .url(authorizationServerUrl)
           .clientCredentials(id, secret)
           .clock(clock)
@@ -125,18 +129,15 @@ public class BaseClient {
     }
 
     public BaseClient build() {
-      var accessTokenPublisher = tokenPublisher.get();
-      var httpClient = createHttpClient(
-          accessTokenPublisher instanceof EmptyAccessTokenPublisher ? null : accessTokenPublisher
-      );
-      return new BaseClient(httpClient, accessTokenPublisher);
-    }
-
-    private HttpClient createHttpClient(Publisher<String> accessTokenPublisher) {
-      return ServiceLoader.load(HttpClientProvider.class)
+      var httpClient = ServiceLoader.load(HttpClientProvider.class)
           .findFirst()
-          .map(provider -> provider.create(resourceServerUrl.toString(), transformer, accessTokenPublisher))
+          .map(httpClientProvider -> httpClientProvider.create(
+              resourceServerUrl.toString(),
+              transformer,
+              tokenPublisher instanceof EmptyAccessTokenPublisher ? null : tokenPublisher
+          ))
           .orElseThrow(() -> new IllegalStateException("HttpClientProvider SPI implementation must be provided"));
+      return new BaseClient(httpClient, tokenPublisher);
     }
   }
 

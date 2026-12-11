@@ -14,6 +14,12 @@ public class SuppliedAccessTokenPublisher implements AccessTokenPublisher {
 
   @Override
   public void subscribe(Flow.Subscriber<? super String> subscriber) {
+    subscriber.onSubscribe(new Flow.Subscription() {
+      @Override
+      public void request(long n) {}
+      @Override
+      public void cancel() {}
+    });
     subscriber.onNext(tokenSupplier.get());
   }
 }

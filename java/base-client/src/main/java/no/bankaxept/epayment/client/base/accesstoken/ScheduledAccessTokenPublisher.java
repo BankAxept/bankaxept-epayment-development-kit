@@ -207,9 +207,9 @@ public class ScheduledAccessTokenPublisher implements AccessTokenPublisher, Flow
         throw new IllegalArgumentException("Url is not set");
       }
       HttpClient httpClient = ServiceLoader.load(HttpClientProvider.class)
-            .findFirst()
-            .map(httpClientProvider -> httpClientProvider.create(url.toString(), Function.identity()))
-            .orElseThrow(() -> new IllegalStateException("HttpClientProvider SPI implementation must be provided"));
+          .findFirst()
+          .map(httpClientProvider -> httpClientProvider.create(url.toString(), Function.identity()))
+          .orElseThrow(() -> new IllegalStateException("HttpClientProvider SPI implementation must be provided"));
       return new ScheduledAccessTokenPublisher(url, headers, createBody(), clock, getSchedulerOrDefault(), httpClient);
     }
 
@@ -224,6 +224,7 @@ public class ScheduledAccessTokenPublisher implements AccessTokenPublisher, Flow
       }
       return body.toString();
     }
+
   }
 
 }

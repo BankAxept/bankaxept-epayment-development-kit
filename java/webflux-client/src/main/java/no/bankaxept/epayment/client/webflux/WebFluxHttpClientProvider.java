@@ -12,11 +12,6 @@ import no.bankaxept.epayment.client.base.spi.HttpClientProvider;
 public class WebFluxHttpClientProvider implements HttpClientProvider {
 
   @Override
-  public HttpClient create(String baseurl, Function<Publisher<HttpResponse>, Publisher<HttpResponse>> transformer) {
-    return create(baseurl, transformer, null);
-  }
-
-  @Override
   public HttpClient create(
       String baseurl,
       Function<Publisher<HttpResponse>, Publisher<HttpResponse>> transformer,
